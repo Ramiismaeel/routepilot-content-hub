@@ -1,0 +1,15 @@
+# RoutePilot Content Hub
+
+A multilingual Nuxt marketing website for a fictional European logistics company, plus **RoutePilot Editorial Health**, a Storyblok Space App backed by a Fastify API that audits content quality through the Storyblok Management API.
+
+Portfolio project. Work happens in milestones; see [docs/architecture.md](docs/architecture.md) for the architecture, implementation sequence and known risks.
+
+| Path | What it is |
+|---|---|
+| `apps/web` | Nuxt 4 public website (Storyblok, Visual Editor, i18n) |
+| `apps/space-app` | Vue 3 + Vite SPA embedded in Storyblok |
+| `apps/api` | Fastify + TypeScript backend (OAuth, Management API, audits) |
+| `packages/*` | Shared Zod contract, content model types, content quality engine |
+| `docs/` | Architecture, Storyblok setup, OAuth flow, interview notes |
+
+The full README (setup, OAuth, security, testing, deployment) is written as the milestones land.

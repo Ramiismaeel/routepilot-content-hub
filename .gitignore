@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.output/
+.nuxt/
+.nitro/
+.cache/
+.vercel/
+coverage/
+playwright-report/
+test-results/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
