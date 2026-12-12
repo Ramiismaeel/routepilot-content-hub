@@ -5,6 +5,7 @@ dist/
 .nitro/
 .cache/
 .vercel/
+.storyblok/
 coverage/
 playwright-report/
 test-results/

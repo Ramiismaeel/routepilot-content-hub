@@ -16,7 +16,8 @@
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
-    "build": "pnpm -r --if-present build"
+    "build": "pnpm -r --if-present build",
+    "schema:validate": "pnpm --filter @routepilot/content-model schema:validate"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

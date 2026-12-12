@@ -1,0 +1,26 @@
+{
+  "name": "@routepilot/content-model",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Storyblok content model as code: block schemas, inferred TypeScript types, locales.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "schema:validate": "storyblok schema validate src/schema.ts",
+    "schema:push:dry": "storyblok schema push src/schema.ts --dry-run --space",
+    "schema:push": "storyblok schema push src/schema.ts --space"
+  },
+  "dependencies": {
+    "@storyblok/schema": "1.0.0"
+  },
+  "devDependencies": {
+    "@routepilot/tsconfig": "workspace:*",
+    "storyblok": "4.31.1",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
