@@ -53,3 +53,45 @@ One entry per important decision, added as each milestone lands. Each entry answ
 5. **Disadvantages:** Adds a boot step; schema must be kept in sync with `.env.example`.
 6. **Production improvement:** Secrets from a manager (Vercel env, Doppler, Vault) with rotation.
 7. **Likely questions:** "Why not read env vars where they are used?" (hidden dependencies, untyped strings, late failure).
+
+---
+
+## M1: Content model as code with `@storyblok/schema`
+
+1. **What:** All blocks are defined in TypeScript (`packages/content-model/src`) with `defineBlock`/`defineField`/`defineSchema`, validated offline by `storyblok schema validate` in CI, pushed with `storyblok schema push`. The website's prop types are inferred from the same definitions (`BlockContent<typeof hero, AnyBlock>`).
+2. **Why:** One source of truth for the CMS schema and the TypeScript types; schema changes are reviewed in pull requests like code.
+3. **Alternatives:** Click the model together in the UI and `storyblok types generate` from the pulled JSON; hand-written interfaces.
+4. **Advantages:** No drift between space and code, diffable history, CI catches broken allow lists and duplicate names, reproducible spaces (dev/staging/prod).
+5. **Disadvantages:** `@storyblok/schema` 1.0 is new (May 2026); editors who change the model in the UI create drift that the next push would overwrite.
+6. **Production improvement:** Lock block editing in the UI for non-developers, run `schema push --dry-run` in CI against a staging space, generate content migrations for breaking field changes (`--migrations`).
+7. **Likely questions:** "What happens if you rename a field?" (`schema push` detects renames and can generate a content migration; without one, old content keeps the old key). "Why not generated types?" (generation is one-way from the space; defining in code makes the code the source of truth).
+
+## M1: Field-level translation
+
+1. **What:** One story per page, `en` default, `de` added; text fields marked translatable; `bloks` structure shared across languages.
+2. **Why:** German and English pages have the same sections; one team edits both.
+3. **Alternatives:** Folder-level (`/de`, `/en` trees), space-level (one space per market).
+4. **Advantages:** No duplicated structure, translators see the source text side by side, one publish per page.
+5. **Disadvantages:** Cannot have a different section order per language; translated slugs need an app.
+6. **Production improvement:** Folder-level for market-specific landing pages only; translation workflow or AI translation with review.
+7. **Likely questions:** "How does the Management API return translations?" (`field__i18n__de` keys next to the default value). "Which fields stay untranslated and why?" (names, emails, phone: same in every language; a unit test lists the exceptions explicitly).
+
+## M1: SEO as plain fields, global settings as a story
+
+1. **What:** Four SEO fields in an "SEO" tab on every routable content type; one `global_settings` story for navigation, footer and fallbacks.
+2. **Why:** Works on any plan, translatable per field, auditable by our engine; one place to change navigation.
+3. **Alternatives:** Storyblok SEO app field; datasources for navigation.
+4. **Advantages:** No plugin dependency; fallbacks in code instead of duplicated content.
+5. **Disadvantages:** No live SERP preview for editors (the SEO app has one).
+6. **Production improvement:** Add a custom field plugin with a SERP preview that writes to the same plain fields.
+7. **Likely questions:** "How do you stop editors forgetting the SEO title?" (fallback chain plus the quality dashboard flags it; making it required would block drafts).
+
+## M1: References vs nested blocks
+
+1. **What:** `case_study.products` and `article.related_articles` are reference fields (UUIDs); sections and items are nested.
+2. **Why:** Products are their own stories with their own lifecycle; copying them into case studies would drift.
+3. **Alternatives:** Nested product snapshot blocks; multilink fields.
+4. **Advantages:** Single source of truth, smaller story JSON.
+5. **Disadvantages:** Needs `resolve_relations` on fetch (and the Bridge needs it too for live preview); a deleted product leaves a dangling UUID.
+6. **Production improvement:** The quality engine flags dangling references.
+7. **Likely questions:** "Why not a multilink?" (a link only stores a URL target; a reference returns the full product content when resolved).
