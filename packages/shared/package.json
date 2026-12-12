@@ -1,0 +1,22 @@
+{
+  "name": "@routepilot/shared",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "API contract between apps/api and apps/space-app: Zod schemas and inferred types.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@routepilot/tsconfig": "workspace:*",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
