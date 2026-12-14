@@ -95,3 +95,45 @@ One entry per important decision, added as each milestone lands. Each entry answ
 5. **Disadvantages:** Needs `resolve_relations` on fetch (and the Bridge needs it too for live preview); a deleted product leaves a dangling UUID.
 6. **Production improvement:** The quality engine flags dangling references.
 7. **Likely questions:** "Why not a multilink?" (a link only stores a URL target; a reference returns the full product content when resolved).
+
+---
+
+## M2: ISR in production, SSR without cache in preview
+
+1. **What:** One Nuxt codebase, two builds. Production: published content, Public token, `routeRules: { '/**': { isr: 300 } }`. Preview: draft content, Preview token, no cache, Bridge enabled.
+2. **Why:** Visitors get CDN-cached HTML; editors see drafts instantly in the Visual Editor.
+3. **Alternatives:** Full SSG with rebuild on publish; plain SSR everywhere; one build that switches on `?_storyblok` query params.
+4. **Advantages:** Fast and cheap for visitors, no rebuilds, drafts physically unreachable in production (Public token).
+5. **Disadvantages:** Up to 5 minutes stale after publish; two deployments to configure.
+6. **Production improvement:** Publish webhook → on-demand revalidation of the changed path; protect the preview deployment.
+7. **Likely questions:** "Why not switch draft mode with a query param?" (anyone could append it; the token would need draft access in production). "What does ISR do on the first request?" (renders like SSR, then the CDN serves the cached copy and regenerates in the background after the TTL).
+
+## M2: Own `useStory` instead of `useAsyncStoryblok`
+
+1. **What:** A 40-line composable: `useAsyncData` + Storyblok client + Bridge registration, converting Storyblok errors with `createError`.
+2. **Why:** The Storyblok client rejects with a plain object. In production SSR, Nuxt masks such "untrusted" errors to a generic 500 (only `createError` errors keep their status). A missing story would be a 404 in `nuxt dev` and a 500 in production. Found by reading Nuxt's `isUntrustedError` source.
+3. **Alternatives:** The SDK composable plus a global error hook; `fetch` the CDA directly.
+4. **Advantages:** Correct 404s for SEO, 502 for CMS outages, error pages are not served as normal cached pages.
+5. **Disadvantages:** Own code to maintain instead of the SDK's.
+6. **Production improvement:** Report this upstream to `@storyblok/nuxt`; monitor 502 rate.
+7. **Likely questions:** "Why 502 and not 500?" (our server is fine, the upstream content source failed). "How does live preview still work?" (`useStoryblokBridge` replaces the story in the async data ref on editor input events).
+
+## M2: Typed block components from the schema
+
+1. **What:** Every Storyblok component uses `defineProps<{ blok: HeroBlok }>()`, types inferred from `@routepilot/content-model`. One deliberate cast (`asBlok`) bridges to the SDK's looser `SbBlokData`.
+2. **Why:** A renamed or removed field breaks `pnpm typecheck`, not the live site.
+3. **Alternatives:** `blok: any`; types generated from the space by the CLI.
+4. **Advantages:** Autocomplete for content fields; nullable optional fields force templates to handle empty content.
+5. **Disadvantages:** The SDK type and the schema type disagree on `null`, hence one cast.
+6. **Production improvement:** Contribute stricter generics to the SDK so the cast disappears.
+7. **Likely questions:** "How does `feature_grid` find `FeatureGrid.vue`?" (`StoryblokComponent` tries the name, the kebab-case and PascalCase variants against globally registered components from `app/storyblok`).
+
+## M2: Presentation vs Storyblok adapters
+
+1. **What:** `app/components` are plain UI (no Storyblok types beyond assets/links); `app/storyblok` maps block fields to those components; `app/utils` holds pure, unit-tested logic (links, SEO, slugs, errors, dates).
+2. **Why:** UI stays reusable and testable; CMS changes stay in one layer.
+3. **Alternatives:** Storyblok components that contain all markup.
+4. **Advantages:** Swapping the CMS or redesigning touches one layer; utils tested without Nuxt.
+5. **Disadvantages:** One more indirection per block.
+6. **Production improvement:** Storybook for `app/components`; component tests with `@nuxt/test-utils`.
+7. **Likely questions:** "Where would XSS come from here?" (only `v-html`; we use none, and rich text renders through `StoryblokRichText` as Vue nodes).
