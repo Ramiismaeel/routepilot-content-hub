@@ -15,7 +15,9 @@ const link = computed(() => resolveLink(props.blok.link))
       :link="link"
       class="mt-4 inline-block text-sm font-semibold text-brand-600"
     >
-      Learn more<span class="sr-only"> about {{ blok.title }}</span> →
+      {{ $t('feature.learnMore') }}
+      <span class="sr-only">{{ $t('feature.learnMoreAbout', { title: blok.title }) }}</span>
+      <span aria-hidden="true">→</span>
     </AppLink>
   </article>
 </template>

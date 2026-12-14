@@ -1,0 +1,55 @@
+{
+  "nav": {
+    "skipToContent": "Skip to content",
+    "main": "Main",
+    "footer": "Footer",
+    "menu": "Menu",
+    "language": "Language"
+  },
+  "listing": {
+    "empty": "Nothing published here yet.",
+    "products": {
+      "title": "Products",
+      "intro": "Software that plans, tracks and improves every route across Europe.",
+      "description": "Route optimisation, fleet management, warehouse and analytics software."
+    },
+    "caseStudies": {
+      "title": "Case studies",
+      "intro": "Results from logistics teams in Germany, France and the United Kingdom.",
+      "description": "How logistics teams in Germany, France and the UK use RoutePilot."
+    },
+    "articles": {
+      "title": "Articles",
+      "intro": "Insights on route planning, fleet efficiency and European logistics.",
+      "description": "Insights on route planning, fleet efficiency and European logistics."
+    }
+  },
+  "product": {
+    "eyebrow": "Product"
+  },
+  "caseStudy": {
+    "productsUsed": "Products used",
+    "countries": {
+      "de": "Germany",
+      "fr": "France",
+      "uk": "United Kingdom"
+    }
+  },
+  "article": {
+    "related": "Related articles"
+  },
+  "feature": {
+    "learnMore": "Learn more",
+    "learnMoreAbout": "about {title}"
+  },
+  "globalSettings": {
+    "previewNote": "Preview of the global settings. This story is not a page on the live site."
+  },
+  "error": {
+    "notFoundTitle": "Page not found",
+    "notFoundText": "The page you are looking for does not exist or has moved.",
+    "genericTitle": "Something went wrong",
+    "genericText": "We could not load this page. Please try again in a moment.",
+    "backHome": "Back to the homepage"
+  }
+}

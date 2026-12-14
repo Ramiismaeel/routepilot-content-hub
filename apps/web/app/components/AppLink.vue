@@ -13,7 +13,8 @@ defineProps<{ link: ResolvedLink }>()
   >
     <slot />
   </a>
-  <NuxtLink v-else :to="link.href" :target="link.target">
+  <!-- Internal paths come from Storyblok without a locale; NuxtLinkLocale adds it (/de/...). -->
+  <NuxtLinkLocale v-else :to="link.href" :target="link.target">
     <slot />
-  </NuxtLink>
+  </NuxtLinkLocale>
 </template>

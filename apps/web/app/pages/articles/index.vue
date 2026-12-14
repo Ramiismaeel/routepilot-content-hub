@@ -16,16 +16,18 @@ if (error.value) {
   })
 }
 
-useSeoMeta({
-  title: 'Articles | RoutePilot',
-  description: 'Insights on route planning, fleet efficiency and European logistics.',
-})
+const { t, localeProperties } = useI18n()
+usePageSeo(() => ({
+  content: {},
+  fallbackTitle: t('listing.articles.title'),
+  fallbackDescription: t('listing.articles.description'),
+}))
 </script>
 
 <template>
   <ListingPage
-    title="Articles"
-    intro="Insights on route planning, fleet efficiency and European logistics."
+    :title="$t('listing.articles.title')"
+    :intro="$t('listing.articles.intro')"
     :empty="!articles?.length"
   >
     <StoryCard
@@ -34,7 +36,9 @@ useSeoMeta({
       :title="item.content.title"
       :text="item.content.excerpt"
       :image="item.content.cover_image"
-      :meta="formatStoryblokDate(item.content.published_date) ?? undefined"
+      :meta="
+        formatStoryblokDate(item.content.published_date, localeProperties.language) ?? undefined
+      "
       :href="`/${item.full_slug}`"
     />
   </ListingPage>

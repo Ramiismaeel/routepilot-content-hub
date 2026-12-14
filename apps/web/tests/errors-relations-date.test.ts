@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatStoryblokDate } from '../app/utils/date'
-import { storyblokErrorStatus } from '../app/utils/errors'
+import { describeStoryblokError, storyblokErrorStatus } from '../app/utils/errors'
 import { resolvedStories } from '../app/utils/relations'
 
 describe('storyblokErrorStatus', () => {
@@ -9,6 +9,18 @@ describe('storyblokErrorStatus', () => {
     expect(storyblokErrorStatus({ message: 'Unauthorized', status: 401 })).toBe(502)
     expect(storyblokErrorStatus(new TypeError('fetch failed'))).toBe(502)
     expect(storyblokErrorStatus(undefined)).toBe(502)
+  })
+})
+
+describe('describeStoryblokError', () => {
+  it('reports status and API message, or a network error', () => {
+    expect(describeStoryblokError({ message: 'Unauthorized', status: 401 })).toBe(
+      '401 Unauthorized',
+    )
+    expect(describeStoryblokError(new TypeError('fetch failed'))).toBe(
+      'network error: fetch failed',
+    )
+    expect(describeStoryblokError(undefined)).toBe('undefined')
   })
 })
 

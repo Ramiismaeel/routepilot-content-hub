@@ -2,14 +2,18 @@ import type { AssetFieldValue } from '@routepilot/content-model'
 import type { MaybeRefOrGetter } from 'vue'
 import type { SeoSource } from '~/utils/seo'
 
-interface StorySeoOptions {
+interface PageSeoOptions {
   content: SeoSource
   fallbackTitle: string
   fallbackDescription?: string
 }
 
-/** Sets <title>, meta description, Open Graph, robots and canonical for a story page. */
-export function useStorySeo(options: MaybeRefOrGetter<StorySeoOptions | undefined>) {
+/**
+ * Sets <title>, meta description, Open Graph and robots for a page.
+ * The canonical link, hreflang alternates and og:locale come from the i18n
+ * module in the layout (useLocaleHead), so there is exactly one canonical tag.
+ */
+export function usePageSeo(options: MaybeRefOrGetter<PageSeoOptions | undefined>) {
   const route = useRoute()
   const { siteUrl } = useRuntimeConfig().public
   const { data: settings } = useGlobalSettings()
@@ -36,8 +40,5 @@ export function useStorySeo(options: MaybeRefOrGetter<StorySeoOptions | undefine
     ogType: 'website',
     twitterCard: 'summary_large_image',
     robots: () => seo.value?.robots,
-  })
-  useHead({
-    link: () => (seo.value ? [{ rel: 'canonical', href: seo.value.canonical }] : []),
   })
 }

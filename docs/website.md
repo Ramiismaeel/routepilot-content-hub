@@ -74,6 +74,5 @@ Next step (later milestone): a Storyblok publish webhook that purges the changed
 ## Known limitations
 
 - **One `<h1>` per page is a content rule, not a schema rule.** `hero` renders the page's `<h1>`, but the M1 schema allows a hero anywhere in any `body`, including a product's body, which already has its own `<h1>`. Storyblok cannot express "first block only", so the M4 quality engine reports it instead.
-- **UI strings are English** until M3 moves them into locale files.
 - **Listing pages load at most 100 stories** (the Content Delivery API page size). Pagination is added when a folder can realistically outgrow it.
 - **Components and composables have no unit tests.** They need a Nuxt runtime and are covered by Playwright E2E in M9.

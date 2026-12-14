@@ -10,7 +10,7 @@ defineProps<{
 }>()
 </script>
 <template>
-  <NuxtLink
+  <NuxtLinkLocale
     :to="href"
     class="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition-shadow hover:shadow-lg"
   >
@@ -30,5 +30,5 @@ defineProps<{
       </h3>
       <p v-if="text" class="mt-2 line-clamp-3 text-sm text-slate-600">{{ text }}</p>
     </div>
-  </NuxtLink>
+  </NuxtLinkLocale>
 </template>

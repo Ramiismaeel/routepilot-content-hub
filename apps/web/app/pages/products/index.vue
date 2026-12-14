@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { ProductContent } from '@routepilot/content-model'
 
-// UI strings are English until M3 (i18n) moves them into locale files.
 const { data: products, error } = await useStoryList<ProductContent>({
   folder: 'products',
   contentType: 'product',
@@ -15,16 +14,18 @@ if (error.value) {
   })
 }
 
-useSeoMeta({
-  title: 'Products | RoutePilot',
-  description: 'Route optimisation, fleet management, warehouse and analytics software.',
-})
+const { t } = useI18n()
+usePageSeo(() => ({
+  content: {},
+  fallbackTitle: t('listing.products.title'),
+  fallbackDescription: t('listing.products.description'),
+}))
 </script>
 
 <template>
   <ListingPage
-    title="Products"
-    intro="Software that plans, tracks and improves every route across Europe."
+    :title="$t('listing.products.title')"
+    :intro="$t('listing.products.intro')"
     :empty="!products?.length"
   >
     <StoryCard

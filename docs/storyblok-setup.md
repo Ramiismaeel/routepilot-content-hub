@@ -239,3 +239,18 @@ Doing this once by hand is worth it for interviews, even if you then use the CLI
 7. **Access tokens:** **Settings → Access Tokens** usually already has a **Preview** token (create one if not) (draft + published content). M2 needs it in `apps/web/.env`; never commit it. A **Public** token (published only) is created later for production.
 
 After a manual setup, run `schema:push:dry` against the space: an empty diff proves the UI and the code agree.
+
+## 8. Starter content for the website (M2)
+
+The schema creates blocks, not stories. The website needs these stories (all in the default language first):
+
+| Story             | Where             | Content type      | Minimum to fill in                                   |
+| ----------------- | ----------------- | ----------------- | ---------------------------------------------------- |
+| `home`            | root              | `page`            | One Hero (headline) in Body                          |
+| `products/*`      | folder `products` | `product`         | Name, summary, image, category (the required fields) |
+| `global/settings` | folder `global`   | `global_settings` | Site name, a few Navigation links in Main navigation |
+| `contact`         | root (optional)   | `page`            | A Hero or a Rich text section                        |
+
+Create folders with **Content → Create new → Folder** (name, slug, default content type). Move an existing story into a folder from its **⋯ menu → Move**. Publish every story; the production build only sees published content.
+
+A story outside these folders still renders through the catch-all route (`/audi`), but the listing pages only show stories inside their folder.

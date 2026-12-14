@@ -12,14 +12,18 @@ import type { ISbStoryData } from '@storyblok/vue'
 export async function useStory<T>(slug: string, options: { resolveRelations?: string[] } = {}) {
   const { isPreview } = useRuntimeConfig().public
   const version = useStoryblokVersion()
+  const { locale } = useI18n()
   const storyblokApi = useStoryblokApi()
-  const relations = options.resolveRelations ?? []
 
-  const result = await useAsyncData(`story:${version}:${slug}`, async () => {
+  const relations = options.resolveRelations ?? []
+  const language = storyblokLanguage(locale.value)
+
+  const result = await useAsyncData(`story:${version}:${locale.value}:${slug}`, async () => {
     try {
       const { data } = await storyblokApi.get(`cdn/stories/${slug}`, {
         version,
         resolve_relations: relations.join(','),
+        ...(language ? { language } : {}),
       })
       return data.story as ISbStoryData<T>
     } catch (error) {

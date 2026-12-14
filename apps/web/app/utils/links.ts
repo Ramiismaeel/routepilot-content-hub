@@ -33,7 +33,10 @@ export function resolveLink(link: MultilinkFieldValue | null | undefined): Resol
     case 'asset': {
       const href = link.url || link.cached_url
       if (!href) return null
-      return { href, external: true, ...(target ? { target } : {}) }
+      // A site-relative URL ("/products") points at a route of this app, such as a
+      // listing page that is code, not a story: keep client-side navigation.
+      const external = !(href.startsWith('/') && !href.startsWith('//'))
+      return { href, external, ...(target ? { target } : {}) }
     }
     default:
       return null

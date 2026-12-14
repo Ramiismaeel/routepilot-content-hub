@@ -7,12 +7,15 @@ import type { StoryContent } from '~/utils/blok'
  * (page -> Page.vue, product -> Product.vue, ...).
  */
 const route = useRoute()
+const localePath = useLocalePath()
 const { isPreview } = useRuntimeConfig().public
+// With i18n routing the locale prefix is not part of the param: /de/products/x -> products/x.
 const slug = storySlugFromParams(route.params.slug)
 
-// /home would duplicate / on the live site. The Visual Editor may still open /home in preview.
-if (slug === 'home' && route.path !== '/' && !isPreview) {
-  await navigateTo('/', { redirectCode: 301 })
+// /home and /de/home would duplicate / and /de on the live site.
+// The Visual Editor may still open them in preview.
+if (slug === 'home' && route.path !== localePath('/') && !isPreview) {
+  await navigateTo(localePath('/'), { redirectCode: 301 })
 }
 
 if (!isRoutableSlug(slug, isPreview)) {
@@ -31,7 +34,7 @@ if (error.value || !story.value) {
   })
 }
 
-useStorySeo(() =>
+usePageSeo(() =>
   story.value ? seoFieldsFromContent(story.value.content, story.value.name) : undefined,
 )
 </script>
