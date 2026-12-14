@@ -137,3 +137,35 @@ One entry per important decision, added as each milestone lands. Each entry answ
 5. **Disadvantages:** One more indirection per block.
 6. **Production improvement:** Storybook for `app/components`; component tests with `@nuxt/test-utils`.
 7. **Likely questions:** "Where would XSS come from here?" (only `v-html`; we use none, and rich text renders through `StoryblokRichText` as Vue nodes).
+
+---
+
+## M3: `prefix_except_default` routing, no browser-language redirect
+
+1. **What:** `@nuxtjs/i18n` 10 with `/` for English and `/de/...` for German; `detectBrowserLanguage: false`.
+2. **Why:** It is the URL shape the Storyblok Visual Editor uses for field-level translation (`/de/<full_slug>`), so preview works without configuration. Without redirects every URL has exactly one language, which keeps ISR caching and SEO simple.
+3. **Alternatives:** `prefix` (`/en` and `/de`, symmetric but `/` needs a redirect); separate domains per country (`routepilot.de`); redirect by `Accept-Language`.
+4. **Advantages:** Cacheable, crawlable, shareable URLs; the default locale keeps short URLs.
+5. **Disadvantages:** German visitors land on English first unless search engines (via hreflang) send them to `/de`.
+6. **Production improvement:** A dismissible "Diese Seite auf Deutsch?" hint based on `Accept-Language`, without redirecting; per-country domains if marketing needs them.
+7. **Likely questions:** "Why not redirect German browsers?" (a redirect varies the response by header, which breaks shared caching and confuses crawlers). "How does Google find the German page?" (hreflang alternates on every page plus the language links).
+
+## M3: Field-level translation for content, JSON files for UI strings
+
+1. **What:** One story per page with translatable fields, fetched with `language=de`; labels and messages of the site itself in `i18n/locales/*.json`.
+2. **Why:** RoutePilot has the same products and page structure in every market; editors translate text, not structure. UI strings change with code, so they live with the code.
+3. **Alternatives:** Folder-level translation (separate story trees); space per market; UI strings in a Storyblok "dictionary" story or datasource.
+4. **Advantages:** One source of truth per page; a new section appears in every language at once; automatic fallback to English per field.
+5. **Disadvantages:** Pages cannot differ structurally per language (`bloks` are not translatable); partly English German pages are possible.
+6. **Production improvement:** Editors' UI strings in a Storyblok datasource if marketing needs to change them; the M4 engine reports untranslated and empty-translated fields.
+7. **Likely questions:** "What happens if a German field is empty?" (toggle off: English fallback; toggle on but empty: empty value, reported by M4). "When would you switch to folder-level?" (market-specific pages or campaigns).
+
+## M3: hreflang and canonical from the i18n module
+
+1. **What:** `useLocaleHead()` in the layout sets `<html lang>`, `hreflang` for each locale and `x-default`, the canonical link and `og:locale`; the M2 SEO composable no longer sets its own canonical.
+2. **Why:** One source for URLs per locale avoids two conflicting canonical tags, and the module knows every route in every locale.
+3. **Alternatives:** Build the tags by hand from the locale list.
+4. **Advantages:** Correct absolute URLs from `baseUrl`, consistent with the language switcher.
+5. **Disadvantages:** `baseUrl` is read at build time, so each deployment builds with its own `NUXT_PUBLIC_SITE_URL`.
+6. **Production improvement:** Translated slugs (Growth plan) passed via `useSetI18nParams`; a sitemap with alternates.
+7. **Likely questions:** "Why is the German canonical not the English URL?" (it is a translation, not a duplicate; each language version is canonical for itself and points to the others with hreflang).

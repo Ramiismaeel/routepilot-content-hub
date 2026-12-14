@@ -15,9 +15,11 @@ interface StoryListOptions {
  */
 export function useStoryList<T>(options: StoryListOptions) {
   const version = useStoryblokVersion()
+  const { locale } = useI18n()
   const storyblokApi = useStoryblokApi()
+  const language = storyblokLanguage(locale.value)
 
-  return useAsyncData(`story-list:${options.folder}:${version}`, async () => {
+  return useAsyncData(`story-list:${options.folder}:${locale.value}:${version}`, async () => {
     try {
       const { data } = await storyblokApi.get('cdn/stories', {
         version,
@@ -25,6 +27,7 @@ export function useStoryList<T>(options: StoryListOptions) {
         content_type: options.contentType,
         sort_by: options.sortBy ?? 'position:asc',
         per_page: 100,
+        ...(language ? { language } : {}),
       })
       return data.stories as ISbStoryData<T>[]
     } catch (error) {

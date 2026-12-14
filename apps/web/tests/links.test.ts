@@ -39,6 +39,16 @@ describe('resolveLink', () => {
   })
 })
 
+describe('resolveLink with site-relative URLs', () => {
+  it('treats /path as internal but //host as external', () => {
+    expect(resolveLink(link({ linktype: 'url', url: '/products' }))).toEqual({
+      href: '/products',
+      external: false,
+    })
+    expect(resolveLink(link({ linktype: 'url', url: '//evil.example' }))?.external).toBe(true)
+  })
+})
+
 describe('navigationItems', () => {
   it('drops entries without a usable link', () => {
     const items = navigationItems([

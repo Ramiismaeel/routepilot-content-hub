@@ -14,16 +14,18 @@ if (error.value) {
   })
 }
 
-useSeoMeta({
-  title: 'Case studies | RoutePilot',
-  description: 'How logistics teams in Germany, France and the UK use RoutePilot.',
-})
+const { t } = useI18n()
+usePageSeo(() => ({
+  content: {},
+  fallbackTitle: t('listing.caseStudies.title'),
+  fallbackDescription: t('listing.caseStudies.description'),
+}))
 </script>
 
 <template>
   <ListingPage
-    title="Case studies"
-    intro="Results from logistics teams in Germany, France and the United Kingdom."
+    :title="$t('listing.caseStudies.title')"
+    :intro="$t('listing.caseStudies.intro')"
     :empty="!caseStudies?.length"
   >
     <StoryCard

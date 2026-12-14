@@ -1,0 +1,55 @@
+{
+  "nav": {
+    "skipToContent": "Zum Inhalt springen",
+    "main": "Hauptnavigation",
+    "footer": "Fußzeile",
+    "menu": "Menü",
+    "language": "Sprache"
+  },
+  "listing": {
+    "empty": "Hier wurde noch nichts veröffentlicht.",
+    "products": {
+      "title": "Produkte",
+      "intro": "Software, die jede Route in Europa plant, verfolgt und verbessert.",
+      "description": "Software für Routenoptimierung, Flottenmanagement, Lager und Analysen."
+    },
+    "caseStudies": {
+      "title": "Fallstudien",
+      "intro": "Ergebnisse von Logistikteams in Deutschland, Frankreich und Großbritannien.",
+      "description": "Wie Logistikteams in Deutschland, Frankreich und Großbritannien RoutePilot nutzen."
+    },
+    "articles": {
+      "title": "Artikel",
+      "intro": "Wissen zu Routenplanung, Flotteneffizienz und europäischer Logistik.",
+      "description": "Wissen zu Routenplanung, Flotteneffizienz und europäischer Logistik."
+    }
+  },
+  "product": {
+    "eyebrow": "Produkt"
+  },
+  "caseStudy": {
+    "productsUsed": "Eingesetzte Produkte",
+    "countries": {
+      "de": "Deutschland",
+      "fr": "Frankreich",
+      "uk": "Großbritannien"
+    }
+  },
+  "article": {
+    "related": "Ähnliche Artikel"
+  },
+  "feature": {
+    "learnMore": "Mehr erfahren",
+    "learnMoreAbout": "über {title}"
+  },
+  "globalSettings": {
+    "previewNote": "Vorschau der globalen Einstellungen. Diese Story ist keine Seite der Live-Website."
+  },
+  "error": {
+    "notFoundTitle": "Seite nicht gefunden",
+    "notFoundText": "Die gesuchte Seite existiert nicht oder wurde verschoben.",
+    "genericTitle": "Etwas ist schiefgelaufen",
+    "genericText": "Diese Seite konnte nicht geladen werden. Bitte versuchen Sie es gleich noch einmal.",
+    "backHome": "Zur Startseite"
+  }
+}
