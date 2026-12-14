@@ -1,0 +1,109 @@
+{
+  "story": {
+    "name": "Home",
+    "parent_id": 0,
+    "group_id": "c8651532-680d-40e8-93ae-34700cb8b73f",
+    "alternates": [],
+    "created_at": "2026-12-13T13:44:30.171Z",
+    "deleted_at": null,
+    "sort_by_date": null,
+    "tag_list": [],
+    "updated_at": "2026-12-14T16:28:50.860Z",
+    "published_at": "2026-12-13T13:58:34.757Z",
+    "id": 251821548254975,
+    "uuid": "28aa1e9f-7981-495b-948e-f5ddf63cf3a2",
+    "is_folder": false,
+    "content": {
+      "_uid": "30ebccb6-e788-4e0e-9bed-2fbf8678cf45",
+      "body": [
+        {
+          "_uid": "638fd68c-eceb-4089-8c9b-7a5686b148cd",
+          "image": {
+            "id": 251608838355777,
+            "alt": "",
+            "name": "",
+            "focus": "",
+            "title": "",
+            "source": "",
+            "filename": "https://a.storyblok.com/f/297199924606612/77x74/a676fe985d/screenshot-2025-10-03-182101.png",
+            "copyright": "",
+            "fieldtype": "asset",
+            "meta_data": {
+              "size": "77x74"
+            },
+            "is_external_url": false
+          },
+          "layout": "image_right",
+          "cta_link": {
+            "id": "",
+            "url": "",
+            "linktype": "story",
+            "fieldtype": "multilink",
+            "cached_url": ""
+          },
+          "headline": "Home  page",
+          "component": "hero",
+          "cta_label": "",
+          "subheadline": "",
+          "headline__i18n__de": "Home Seite",
+          "subheadline__i18n__de": ""
+        }
+      ],
+      "noindex": false,
+      "og_image": {
+        "id": null,
+        "alt": null,
+        "name": "",
+        "focus": null,
+        "title": null,
+        "source": null,
+        "filename": "",
+        "copyright": null,
+        "fieldtype": "asset",
+        "meta_data": {}
+      },
+      "component": "page",
+      "seo_title": "",
+      "seo_description": ""
+    },
+    "published": true,
+    "slug": "home",
+    "path": null,
+    "full_slug": "home",
+    "default_root": null,
+    "disble_fe_editor": false,
+    "disable_fe_editor": false,
+    "parent": null,
+    "is_startpage": false,
+    "unpublished_changes": true,
+    "meta_data": null,
+    "imported_at": null,
+    "pinned": false,
+    "breadcrumbs": [],
+    "publish_at": null,
+    "expire_at": null,
+    "first_published_at": "2026-12-13T13:45:42.409Z",
+    "translated_slugs": [],
+    "localized_paths": [
+      {
+        "path": "home",
+        "name": null,
+        "lang": "de",
+        "published": null
+      }
+    ],
+    "position": 0,
+    "translated_stories": [],
+    "can_not_view": false,
+    "is_scheduled": null,
+    "scheduled_dates": null,
+    "ideas": [],
+    "current_version_id": 252215831955867,
+    "variant_type": null,
+    "taxonomy_terms": [],
+    "experiment_ids": [],
+    "release_ids": [],
+    "stage": null,
+    "stages": []
+  }
+}

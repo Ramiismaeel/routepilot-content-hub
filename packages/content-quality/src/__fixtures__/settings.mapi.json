@@ -1,0 +1,132 @@
+{
+  "story": {
+    "name": "Settings",
+    "parent_id": 251827294235424,
+    "group_id": "ef81536a-ccea-4d0d-94c5-eb98f1fb2721",
+    "alternates": [],
+    "created_at": "2026-12-13T14:08:48.138Z",
+    "deleted_at": null,
+    "sort_by_date": null,
+    "tag_list": [],
+    "updated_at": "2026-12-13T14:15:21.588Z",
+    "published_at": "2026-12-13T14:15:21.576Z",
+    "id": 251827520076580,
+    "uuid": "d7bc83ae-7b7f-47cc-ac1a-3806ebdc25b3",
+    "is_folder": false,
+    "content": {
+      "_uid": "bbd2166a-054f-4b6e-a006-e34edc12c05c",
+      "component": "global_settings",
+      "site_name": "RoutePilot",
+      "footer_text": "",
+      "contact_email": "hello@routepilot.example",
+      "contact_phone": "+490100000000",
+      "main_navigation": [
+        {
+          "_uid": "609d82a2-01f6-45fd-b6be-da09d05463be",
+          "link": {
+            "id": "",
+            "url": "/",
+            "linktype": "url",
+            "fieldtype": "multilink",
+            "cached_url": "/"
+          },
+          "label": "Home",
+          "component": "nav_link"
+        },
+        {
+          "_uid": "91d57aea-4cd0-42ed-bf5b-df1e6916aa38",
+          "link": {
+            "id": "",
+            "url": "/products",
+            "linktype": "url",
+            "fieldtype": "multilink",
+            "cached_url": "/products"
+          },
+          "label": "Products",
+          "component": "nav_link"
+        },
+        {
+          "_uid": "68dcbd2d-c9a6-414f-9773-551b009a44a2",
+          "link": {
+            "id": "",
+            "url": "/case-studies",
+            "linktype": "url",
+            "fieldtype": "multilink",
+            "cached_url": "/case-studies"
+          },
+          "label": "Case studies",
+          "component": "nav_link"
+        }
+      ],
+      "default_og_image": {
+        "id": null,
+        "alt": null,
+        "name": "",
+        "focus": null,
+        "title": null,
+        "source": null,
+        "filename": "",
+        "copyright": null,
+        "fieldtype": "asset",
+        "meta_data": {}
+      },
+      "footer_navigation": []
+    },
+    "published": true,
+    "slug": "settings",
+    "path": null,
+    "full_slug": "global/settings",
+    "default_root": null,
+    "disble_fe_editor": false,
+    "disable_fe_editor": false,
+    "parent": {
+      "id": 251827294235424,
+      "uuid": "aed019a7-323f-47b7-bd03-38dba21495f4",
+      "name": "Global",
+      "slug": "global",
+      "disble_fe_editor": false
+    },
+    "is_startpage": false,
+    "unpublished_changes": false,
+    "meta_data": null,
+    "imported_at": null,
+    "pinned": false,
+    "breadcrumbs": [
+      {
+        "id": 251827294235424,
+        "name": "Global",
+        "parent_id": null,
+        "disble_fe_editor": false,
+        "disable_fe_editor": false,
+        "path": null,
+        "slug": "global",
+        "translated_slugs": []
+      }
+    ],
+    "publish_at": null,
+    "expire_at": null,
+    "first_published_at": "2026-12-13T14:15:21.576Z",
+    "translated_slugs": [],
+    "localized_paths": [
+      {
+        "path": "global/settings",
+        "name": null,
+        "lang": "de",
+        "published": null
+      }
+    ],
+    "position": 0,
+    "translated_stories": [],
+    "can_not_view": false,
+    "is_scheduled": null,
+    "scheduled_dates": null,
+    "ideas": [],
+    "current_version_id": 251829131452822,
+    "variant_type": null,
+    "taxonomy_terms": [],
+    "experiment_ids": [],
+    "release_ids": [],
+    "stage": null,
+    "stages": []
+  }
+}
