@@ -13,7 +13,7 @@ const siteUrl = process.env.NUXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
   devtools: { enabled: true },
-  modules: ['@storyblok/nuxt', '@nuxt/image'],
+  modules: ['@storyblok/nuxt', '@nuxt/image', '@nuxtjs/i18n'],
   css: ['~/assets/css/main.css'],
   vite: { plugins: [tailwindcss()] },
 
