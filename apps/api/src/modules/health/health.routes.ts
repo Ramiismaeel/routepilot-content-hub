@@ -4,8 +4,12 @@ import type { ApiSuccess, Health } from '@routepilot/shared'
 /** Liveness only: does not call Storyblok or Redis. */
 export function healthRoutes(version: string) {
   return async (app: FastifyInstance) => {
-    app.get('/api/health', async (): Promise<ApiSuccess<Health>> => ({
-      data: { status: 'ok', version },
-    }))
+    app.get(
+      '/api/health',
+      { config: { rateLimit: false } },
+      async (): Promise<ApiSuccess<Health>> => ({
+        data: { status: 'ok', version },
+      }),
+    )
   }
 }

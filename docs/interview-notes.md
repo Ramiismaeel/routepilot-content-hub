@@ -209,3 +209,43 @@ One entry per important decision, added as each milestone lands. Each entry answ
 5. **Disadvantages:** A warning, not a block; the template knowledge (which types render an h1) is duplicated in the rule.
 6. **Production improvement:** Render the hero as h2 when it is not first, so the page stays correct even with the warning.
 7. **Likely questions:** "Why not enforce it in the schema?" (`bloks` restrictions have no position rules; `maximum` limits total blocks, not per component).
+
+## M5: Cross-cutting concerns as small Fastify plugins and hooks
+
+1. **What:** Error handler, security headers, auth decorator and rate limit are registered on the root instance in `buildApp()`; each is a short function in `src/plugins/`.
+2. **Why:** Every route gets the same envelope, headers and limits without repeating code, and `buildApp()` without `listen()` makes the whole stack testable with `app.inject()`.
+3. **Alternatives:** Express middleware; NestJS guards and interceptors; per-route code.
+4. **Advantages:** Explicit order, no framework magic; Fastify's hooks (`onRequest`, `preHandler`, `onSend`) map directly onto these concerns.
+5. **Disadvantages:** Fastify's encapsulation means a plugin registered inside `register()` doesn't reach its siblings, so these are deliberately registered on the root (or wrapped with `fastify-plugin`).
+6. **Production improvement:** OpenTelemetry tracing keyed by the same request id.
+7. **Likely questions:** "Why does the client get `x-request-id`?" (support can find the exact log line from a screenshot of an error). "Why not trust an incoming request id?" (a client could inject misleading ids into the logs).
+
+## M5: Validation with Zod `.parse()` in handlers
+
+1. **What:** Shared Zod schemas (e.g. `paginationQuerySchema`) parse `request.query`/`params` inside the handler; a `ZodError` becomes `VALIDATION_ERROR` with `[{ path, message }]`.
+2. **Why:** The same schema validates on the server and types the Space App's requests; no extra dependency.
+3. **Alternatives:** Fastify JSON Schema validation; `fastify-type-provider-zod` (Zod schemas in the route definition, typed `request.query`).
+4. **Advantages:** Simple and explicit; one source of truth in `packages/shared`.
+5. **Disadvantages:** Validation runs in the handler instead of before it, and there is no generated OpenAPI document.
+6. **Production improvement:** A type provider plus OpenAPI generation once there are more endpoints.
+7. **Likely questions:** "Why reject `perPage=500` instead of clamping it?" (a silent clamp hides client bugs and makes `total`/pages inconsistent). "Why not return the invalid input?" (it may contain secrets and gets reflected back; path and message are enough).
+
+## M5: Authentication hook point without fake users
+
+1. **What:** `request.auth` (user and space, no tokens) defaults to `null`; `requireAuth` answers 401. `GET /api/session` is protected. Until M6 nothing sets `request.auth`, so it always returns 401.
+2. **Why:** Handlers and the Space App can be written against the real contract now, without a mock login that might survive into production.
+3. **Alternatives:** A dev-only fake user; JWT bearer tokens; `@fastify/auth`.
+4. **Advantages:** Tokens never reach handlers; authorization later is "data of `request.auth.space.id` only".
+5. **Disadvantages:** Nothing useful is visible in the browser until M6.
+6. **Production improvement:** Roles from Storyblok `user_info` for per-feature permissions.
+7. **Likely questions:** "Where does the token live?" (server-side session store, M6; handlers get a Management API client, not the token).
+
+## M5: Rate limiting and log redaction
+
+1. **What:** `@fastify/rate-limit` (per IP, 120/min, health excluded) answering `RATE_LIMITED` in the envelope with `retry-after`; Pino redacts auth headers and cookies by path and the OAuth `code`/`state` and token query parameters inside the URL.
+2. **Why:** The API fronts a Storyblok API limited to a few requests per second, and an OAuth callback URL contains a single-use credential.
+3. **Alternatives:** Limits only at the edge (Vercel firewall); logging without URLs.
+4. **Advantages:** Abuse costs us nothing upstream; logs can be shared without leaking credentials. An integration test proves the secrets don't reach the log output.
+5. **Disadvantages:** The in-memory counter is per serverless instance, so the effective limit is higher than configured; IP keys need `TRUST_PROXY` behind Vercel.
+6. **Production improvement:** Redis-backed counters keyed by session; a separate stricter limit for `/api/auth/*`.
+7. **Likely questions:** "Why can't Pino `redact` handle the URL?" (it removes object paths, not substrings). "What happens if `TRUST_PROXY` is wrong?" (false behind a proxy: all users share one limit; true without a proxy: clients can spoof `X-Forwarded-For`).
