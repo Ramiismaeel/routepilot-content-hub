@@ -13,6 +13,10 @@ const envSchema = z.object({
   HOST: z.string().default('0.0.0.0'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   APP_VERSION: z.string().default('0.0.0'),
+  // true behind a proxy that sets X-Forwarded-For (Vercel). Without it, every
+  // request would appear to come from the proxy and share one rate limit.
+  TRUST_PROXY: z.stringbool().default(false),
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(120),
 })
 
 export type Env = z.infer<typeof envSchema>

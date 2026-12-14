@@ -41,7 +41,8 @@ export function registerErrorHandling(app: FastifyInstance): void {
         400,
         'VALIDATION_ERROR',
         'Request validation failed',
-        error.issues,
+        // Field path and message only: enough for the client, no echo of the input.
+        error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
       )
     }
 
