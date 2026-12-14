@@ -169,3 +169,43 @@ One entry per important decision, added as each milestone lands. Each entry answ
 5. **Disadvantages:** `baseUrl` is read at build time, so each deployment builds with its own `NUXT_PUBLIC_SITE_URL`.
 6. **Production improvement:** Translated slugs (Growth plan) passed via `useSetI18nParams`; a sitemap with alternates.
 7. **Likely questions:** "Why is the German canonical not the English URL?" (it is a translation, not a duplicate; each language version is canonical for itself and points to the others with hreflang).
+
+## M4: Content quality engine as a pure package
+
+1. **What:** `packages/content-quality`: functions that take a story (as the Management API returns it) plus the block definitions and return issues. No HTTP, no tokens, no Vue.
+2. **Why:** The rules are the business logic of the dashboard. Keeping them free of I/O makes them testable with plain objects, reusable by the API (M7), a CLI or a CI check, and independent of the Space App UI.
+3. **Alternatives:** Rules inside the API route handlers; checks in the Space App frontend; Storyblok's own required-field validation only.
+4. **Advantages:** 42 fast unit tests without mocks; the API only fetches and paginates; the same engine could block a publish via a webhook later.
+5. **Disadvantages:** Anything that needs other stories (broken references, duplicate slugs) can't be checked here and must live in the API.
+6. **Production improvement:** Per-space rule configuration (severity, disabled rules); cross-story checks in the API; caching audits by `updated_at`.
+7. **Likely questions:** "Why not check in the browser?" (the MAPI token must stay on the server, and the API can audit hundreds of stories once instead of per viewer). "How do you add a rule?" (one function in `rules/`, one test).
+
+## M4: Rules driven by the schema, not hardcoded per component
+
+1. **What:** Required, translatable and field types come from the content model (`@routepilot/content-model`) via `blockDefinitionsFromSchema`, which also accepts the Management API `/components` shape.
+2. **Why:** The schema already says which fields are required and translatable; a second list in the engine would drift. A new block gets checked without touching the engine.
+3. **Alternatives:** A hand-written rule list per content type; JSON Schema validation of the content.
+4. **Advantages:** Single source of truth; works for components added in the Storyblok UI when M7 loads definitions from the space.
+5. **Disadvantages:** Only rules the schema can express are generic; SEO and one-h1 are explicit rules with knowledge of field and component names.
+6. **Production improvement:** Load definitions from the space in M7 and warn when they differ from the code.
+7. **Likely questions:** "Why check required fields when Storyblok already does?" (Storyblok checks only at publish, per language, can be bypassed with "Publish anyway", and accepts whitespace; drafts are never checked).
+
+## M4: Three translation states from real Management API data
+
+1. **What:** For each translatable field and non-default locale: `translated` (`field__i18n__de` has a value), `translated-empty` (key present, empty) and `not-translated` (key absent). Verified against a real story export: the translate toggle off removes the key.
+2. **Why:** They mean different things on the website. Not translated shows the English text (a warning); switched on but empty shows nothing (an error when the field is required).
+3. **Alternatives:** Compare only the delivered (CDA) content per language, which hides the difference because fallback is already applied.
+4. **Advantages:** Editors see exactly which German fields still show English and which are broken.
+5. **Disadvantages:** Depends on a storage detail of the Management API; the fixture test fails loudly if Storyblok changes it.
+6. **Production improvement:** Detect stale translations (default text changed after the translation) via story versions.
+7. **Likely questions:** "How did you know how Storyblok stores the toggle?" (exported a real story with all three states and wrote fixture tests against it instead of guessing).
+
+## M4: One h1 per page as a content rule
+
+1. **What:** `extra-h1` warns when a page's hero is not the first block, when a page has a second hero, and when a product, case study or article has any hero (their templates render the h1).
+2. **Why:** The schema can only whitelist blocks in a `bloks` field, not their position or count, so the rule has to run on the content.
+3. **Alternatives:** A separate `hero` field outside `body`; a heading-level option on the hero.
+4. **Advantages:** Editors keep a flexible body; SEO and accessibility problems become visible instead of silent.
+5. **Disadvantages:** A warning, not a block; the template knowledge (which types render an h1) is duplicated in the rule.
+6. **Production improvement:** Render the hero as h2 when it is not first, so the page stays correct even with the warning.
+7. **Likely questions:** "Why not enforce it in the schema?" (`bloks` restrictions have no position rules; `maximum` limits total blocks, not per component).

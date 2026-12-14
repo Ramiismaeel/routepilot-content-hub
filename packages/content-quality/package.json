@@ -1,0 +1,22 @@
+{
+  "name": "@routepilot/content-quality",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Pure content quality analysis for Storyblok stories: no I/O, no framework.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@routepilot/content-model": "workspace:*"
+  },
+  "devDependencies": {
+    "@routepilot/tsconfig": "workspace:*",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
