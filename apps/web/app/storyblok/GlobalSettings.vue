@@ -11,7 +11,7 @@ defineProps<{ blok: GlobalSettingsContent }>()
 <template>
   <div v-editable="blok" class="space-y-16 py-10">
     <p class="mx-auto max-w-7xl px-4 text-sm text-slate-500">
-      Preview of the global settings. This story is not a page on the live site.
+      {{ $t('globalSettings.previewNote') }}
     </p>
     <SiteHeader :site-name="blok.site_name" :links="navigationItems(blok.main_navigation)" />
     <SiteFooter

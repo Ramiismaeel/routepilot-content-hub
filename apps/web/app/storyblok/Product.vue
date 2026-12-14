@@ -11,7 +11,9 @@ defineProps<{ blok: ProductContent }>()
         class="mx-auto grid max-w-7xl items-center gap-12 px-4 py-20 sm:px-6 lg:grid-cols-2 lg:px-8"
       >
         <div>
-          <p class="text-sm font-semibold uppercase tracking-wide text-accent-500">Product</p>
+          <p class="text-sm font-semibold uppercase tracking-wide text-accent-500">
+            {{ $t('product.eyebrow') }}
+          </p>
           <h1 class="mt-2 text-4xl font-bold tracking-tight text-brand-900">{{ blok.name }}</h1>
           <p v-if="blok.tagline" class="mt-3 text-xl text-brand-700">{{ blok.tagline }}</p>
           <p class="mt-6 text-lg text-slate-600">{{ blok.summary }}</p>

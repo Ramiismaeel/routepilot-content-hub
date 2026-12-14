@@ -20,7 +20,7 @@ useHead(() => ({
       href="#main"
       class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-4 focus:py-2"
     >
-      Skip to content
+      {{ $t('nav.skipToContent') }}
     </a>
     <!-- The site still renders if global settings fail to load: header/footer just fall back. -->
     <SiteHeader :site-name="siteName" :links="mainLinks" />

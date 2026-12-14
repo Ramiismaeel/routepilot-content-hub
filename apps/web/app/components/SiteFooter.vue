@@ -17,7 +17,7 @@ const year = new Date().getFullYear()
         <p class="text-lg font-bold text-white">{{ siteName }}</p>
         <p v-if="text" class="mt-3 text-sm leading-6">{{ text }}</p>
       </div>
-      <nav aria-label="Footer">
+      <nav :aria-label="$t('nav.footer')">
         <ul class="space-y-2 text-sm">
           <li v-for="item in links" :key="item.link.href">
             <AppLink :link="item.link" class="hover:text-white">{{ item.label }}</AppLink>

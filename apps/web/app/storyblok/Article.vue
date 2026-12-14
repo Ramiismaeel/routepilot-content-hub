@@ -3,7 +3,10 @@ import type { ArticleContent } from '@routepilot/content-model'
 
 const props = defineProps<{ blok: ArticleContent }>()
 const related = computed(() => resolvedStories<ArticleContent>(props.blok.related_articles))
-const published = computed(() => formatStoryblokDate(props.blok.published_date))
+const { localeProperties } = useI18n()
+const published = computed(() =>
+  formatStoryblokDate(props.blok.published_date, localeProperties.value.language),
+)
 </script>
 
 <template>
@@ -30,7 +33,7 @@ const published = computed(() => formatStoryblokDate(props.blok.published_date))
     </div>
 
     <section v-if="related.length" class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-      <h2 class="mb-8 text-2xl font-bold text-brand-900">Related articles</h2>
+      <h2 class="mb-8 text-2xl font-bold text-brand-900">{{ $t('article.related') }}</h2>
       <div class="grid gap-6 md:grid-cols-3">
         <StoryCard
           v-for="item in related"
