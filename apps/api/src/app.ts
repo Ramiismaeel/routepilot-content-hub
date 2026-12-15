@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import cookie from '@fastify/cookie'
 import Fastify, { type FastifyInstance } from 'fastify'
+import { routePilotAuditOptions } from '@routepilot/content-quality'
+import { createManagementApiFactory } from './adapters/storyblok-mapi/client.js'
 import { StoryblokOAuthClient } from './adapters/storyblok-oauth/client.js'
 import { oauthEndpoints } from './adapters/storyblok-oauth/endpoints.js'
 import type { Env } from './config/env.js'
@@ -8,8 +10,13 @@ import { Cipher } from './lib/crypto.js'
 import { redactUrl } from './lib/redact-url.js'
 import { authRoutes } from './modules/auth/auth.routes.js'
 import { AuthService } from './modules/auth/auth.service.js'
+import { ManagementApiAccess } from './modules/auth/management-api-access.js'
+import { AuditCache } from './modules/content-audit/audit-cache.js'
+import { contentAuditRoutes } from './modules/content-audit/content-audit.routes.js'
+import { ContentAuditService } from './modules/content-audit/content-audit.service.js'
 import { healthRoutes } from './modules/health/health.routes.js'
 import { sessionRoutes } from './modules/session/session.routes.js'
+import { storiesRoutes } from './modules/stories/stories.routes.js'
 import { registerAuth } from './plugins/auth.js'
 import { registerErrorHandling } from './plugins/error-handler.js'
 import { registerRateLimit } from './plugins/rate-limit.js'
@@ -27,6 +34,8 @@ export interface BuildOptions {
   fetch?: typeof fetch
   /** Clock; tests move time forward to expire tokens and sessions. */
   now?: () => number
+  /** TESTS ONLY: base URL of a local Management API stub instead of Storyblok. */
+  managementApiBaseUrl?: string
 }
 
 /**
@@ -86,6 +95,23 @@ export async function buildApp(env: Env, options: BuildOptions = {}): Promise<Fa
     now,
   })
 
+  const access = new ManagementApiAccess(auth, env.STORYBLOK_PERSONAL_ACCESS_TOKEN)
+  const managementApi = createManagementApiFactory({
+    requestsPerSecond: env.MAPI_REQUESTS_PER_SECOND,
+    ...(options.managementApiBaseUrl ? { baseUrl: options.managementApiBaseUrl } : {}),
+  })
+  const audit = new ContentAuditService({
+    auditOptions: routePilotAuditOptions,
+    cache: new AuditCache(),
+    maxStories: env.AUDIT_MAX_STORIES,
+    concurrency: env.MAPI_REQUESTS_PER_SECOND,
+  })
+  if (access.mode === 'personal-access-token') {
+    app.log.warn(
+      'DEV MODE: Management API calls use STORYBLOK_PERSONAL_ACCESS_TOKEN, not the editor token',
+    )
+  }
+
   registerErrorHandling(app)
   registerSecurityHeaders(app)
   registerAuth(app)
@@ -97,6 +123,15 @@ export async function buildApp(env: Env, options: BuildOptions = {}): Promise<Fa
 
   await app.register(healthRoutes(env.APP_VERSION))
   await app.register(sessionRoutes)
+  await app.register(storiesRoutes({ access, managementApi }))
+  await app.register(
+    contentAuditRoutes({
+      access,
+      managementApi,
+      audit,
+      auditRequestsPerMinute: env.AUDIT_RATE_LIMIT_PER_MINUTE,
+    }),
+  )
   await app.register(
     authRoutes({
       auth,

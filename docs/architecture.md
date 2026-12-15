@@ -207,16 +207,16 @@ sequenceDiagram
 
 ### Endpoint responsibilities
 
-| Endpoint                          | Auth      | Responsibility                                                                                                                                |
-| --------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/health`                 | none      | Liveness. Returns `{ status: "ok", version }`. Does not touch Storyblok or Redis (a separate `/api/health/ready` can).                        |
-| `GET /api/auth/start`             | none      | Validate `space_id` query (Zod), create state + PKCE pair, store them server-side, set short-lived tx cookie, 302 to Storyblok authorize URL. |
-| `GET /api/auth/callback`          | tx cookie | Validate state, exchange code, call `user_info`, verify space, create session, 302 back to the SPA.                                           |
-| `POST /api/auth/logout`           | session   | Delete session in Redis, expire cookie. (Storyblok token revocation: **To verify** whether an endpoint exists; do not invent one.)            |
-| `GET /api/session`                | session   | Who am I: `{ user: { id, name }, space: { id, name }, roles }`. Never returns tokens.                                                         |
-| `GET /api/stories`                | session   | Paginated, searchable story list (`page`, `perPage`, `search`, `locale`, `contentType`).                                                      |
-| `GET /api/content-audit`          | session   | Space-wide summary: totals, counts per rule, filtered list of stories with issues.                                                            |
-| `GET /api/content-audit/:storyId` | session   | Full validation result for one story. `storyId` validated as a positive integer.                                                              |
+| Endpoint                          | Auth      | Responsibility                                                                                                                                                                                       |
+| --------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/health`                 | none      | Liveness. Returns `{ status: "ok", version }`. Does not touch Storyblok or Redis (a separate `/api/health/ready` can).                                                                               |
+| `GET /api/auth/start`             | none      | Validate `space_id` query (Zod), create state + PKCE pair, store them server-side, set short-lived tx cookie, 302 to Storyblok authorize URL.                                                        |
+| `GET /api/auth/callback`          | tx cookie | Validate state, exchange code, call `user_info`, verify space, create session, 302 back to the SPA.                                                                                                  |
+| `POST /api/auth/logout`           | session   | Delete session in Redis, expire cookie. (Storyblok token revocation: **To verify** whether an endpoint exists; do not invent one.)                                                                   |
+| `GET /api/session`                | session   | Who am I: `{ user: { id, name }, space: { id, name }, roles }`. Never returns tokens.                                                                                                                |
+| `GET /api/stories`                | session   | Paginated, searchable story list (`page`, `perPage`, `search`). Built in M7 without `locale`/`contentType`: the MAPI list has no content-type filter, and locale applies to the audit, not the list. |
+| `GET /api/content-audit`          | session   | Space-wide summary: totals, counts per rule, filtered list of stories with issues.                                                                                                                   |
+| `GET /api/content-audit/:storyId` | session   | Full validation result for one story. `storyId` validated as a positive integer.                                                                                                                     |
 
 ---
 

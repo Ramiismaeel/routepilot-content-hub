@@ -225,6 +225,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     redirectUri: OAUTH_REDIRECT_URI ?? `${APP_BASE_URL}/api/auth/callback`,
     port: Number(process.env.STAND_IN_PORT ?? 4010),
     expiresIn: Number(process.env.STAND_IN_EXPIRES_IN ?? 899),
+    // Dev mode with a Personal Access Token (M7): sign in "to" your real space
+    // so the API reads that space's stories with the PAT.
+    ...(process.env.STAND_IN_SPACE_ID
+      ? {
+          space: {
+            id: Number(process.env.STAND_IN_SPACE_ID),
+            name: process.env.STAND_IN_SPACE_NAME ?? 'RoutePilot (stand-in)',
+          },
+        }
+      : {}),
   })
   console.log(`LOCAL OAUTH STAND-IN (not Storyblok) listening on ${standIn.origin}`)
 }

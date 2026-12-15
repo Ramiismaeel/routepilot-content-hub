@@ -13,7 +13,9 @@
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
     "@fastify/rate-limit": "^11.3.0",
+    "@routepilot/content-quality": "workspace:*",
     "@routepilot/shared": "workspace:*",
+    "@storyblok/management-api-client": "^1.0.0",
     "@storyblok/region-helper": "^1.7.0",
     "fastify": "^5.12.9",
     "zod": "^4.6.7"

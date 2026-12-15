@@ -44,9 +44,15 @@ importers:
       '@fastify/rate-limit':
         specifier: ^11.3.0
         version: 11.3.0
+      '@routepilot/content-quality':
+        specifier: workspace:*
+        version: link:../../packages/content-quality
       '@routepilot/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@storyblok/management-api-client':
+        specifier: ^1.0.0
+        version: 1.0.0
       '@storyblok/region-helper':
         specifier: ^1.7.0
         version: 1.7.0
@@ -2015,6 +2021,9 @@ packages:
 
   '@storyblok/management-api-client@0.17.0':
     resolution: {integrity: sha512-QUkZUkmYpf8FxtdkZ7tgyWKVo7C1VNtasytTB0Joil+CakAabL597n0Fm3vsgnnOPx64yOC1RAATfK/0j9j4Dg==}
+
+  '@storyblok/management-api-client@1.0.0':
+    resolution: {integrity: sha512-OH25QE8wMQGcmU6cNld9k9Aa/n0g6l5znyqoY3Xu0H5awZDGOKPZYezMNeIS/QDqli+s9oaW1Z9wTBHB48Qnow==}
 
   '@storyblok/nuxt@11.3.3':
     resolution: {integrity: sha512-n+W82KjC0gpgiXhYzX9dYZ1Ofxz4AEywTWCK+BYYGZ2RkA/icklRYTEc1lDGhIcK90cnqynJMIyZDZLkpyUiug==}
@@ -7036,6 +7045,11 @@ snapshots:
       - utf-8-validate
 
   '@storyblok/management-api-client@0.17.0':
+    dependencies:
+      '@storyblok/region-helper': 1.7.0
+      ky: 1.14.3
+
+  '@storyblok/management-api-client@1.0.0':
     dependencies:
       '@storyblok/region-helper': 1.7.0
       ky: 1.14.3

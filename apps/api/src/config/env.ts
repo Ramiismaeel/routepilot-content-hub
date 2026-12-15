@@ -58,6 +58,20 @@ const envSchema = z
     // OAuth hosts with a fake authorization server (apps/api/dev/oauth-stand-in.ts).
     // Refused in production.
     STORYBLOK_OAUTH_ORIGIN_OVERRIDE: originUrl.optional(),
+
+    // ----- Management API (M7) -----
+    // Requests per second per space. Storyblok allows 3 on Starter, 6 on paid plans.
+    MAPI_REQUESTS_PER_SECOND: z.coerce.number().int().min(1).max(6).default(3),
+    // Cost guard: stories audited per GET /api/content-audit. A cold audit
+    // needs one Management API request per story (300 stories = ~100 s at 3/s).
+    AUDIT_MAX_STORIES: z.coerce.number().int().min(1).max(5000).default(300),
+    // Per-session limit for GET /api/content-audit (the global limit still applies).
+    AUDIT_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(20),
+    // LOCAL DEVELOPMENT ONLY: Management API calls use this Personal Access
+    // Token instead of the editor's OAuth token (login still required, through
+    // the stand-in). Refused in production: a PAT acts with its owner's full
+    // rights, not the editor's.
+    STORYBLOK_PERSONAL_ACCESS_TOKEN: z.string().min(1).optional(),
   })
   .superRefine((env, ctx) => {
     const appUrl = new URL(env.APP_BASE_URL)
@@ -69,6 +83,13 @@ const envSchema = z
         code: 'custom',
         path: ['APP_BASE_URL'],
         message: 'must use https (http is only allowed for localhost outside production)',
+      })
+    }
+    if (env.STORYBLOK_PERSONAL_ACCESS_TOKEN && env.NODE_ENV === 'production') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['STORYBLOK_PERSONAL_ACCESS_TOKEN'],
+        message: 'is a local development aid and must not be set in production',
       })
     }
     if (env.STORYBLOK_OAUTH_ORIGIN_OVERRIDE && env.NODE_ENV === 'production') {
