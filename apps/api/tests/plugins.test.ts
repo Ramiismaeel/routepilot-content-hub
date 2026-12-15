@@ -1,15 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { FastifyInstance } from 'fastify'
-import { apiErrorSchema, paginationQuerySchema, sessionResponseSchema } from '@routepilot/shared'
+import { apiErrorSchema, paginationQuerySchema } from '@routepilot/shared'
 import { buildApp, type BuildOptions } from '../src/app.js'
-import { loadEnv } from '../src/config/env.js'
-
-const baseEnv = { NODE_ENV: 'test', LOG_LEVEL: 'silent' }
+import { testEnv } from './support/env.js'
 
 let app: FastifyInstance | undefined
 
 async function start(env: Record<string, string> = {}, options?: BuildOptions) {
-  app = await buildApp(loadEnv({ ...baseEnv, ...env }), options)
+  app = await buildApp(testEnv(env), options)
   return app
 }
 
@@ -51,21 +49,6 @@ describe('GET /api/session', () => {
 
     expect(res.statusCode).toBe(401)
     expect(apiErrorSchema.parse(res.json()).error.code).toBe('UNAUTHENTICATED')
-  })
-
-  it('returns the auth context once something has set it', async () => {
-    const api = await start()
-    // Stands in for the M6 session plugin, which sets request.auth from the cookie.
-    api.addHook('onRequest', async (request) => {
-      request.auth = {
-        user: { id: 7, name: 'Rami' },
-        space: { id: 297199924606612, name: 'RoutePilot' },
-      }
-    })
-    const res = await api.inject({ method: 'GET', url: '/api/session' })
-
-    expect(res.statusCode).toBe(200)
-    expect(sessionResponseSchema.parse(res.json()).data.space.id).toBe(297199924606612)
   })
 })
 

@@ -1,18 +1,72 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { healthResponseSchema, type Health } from '@routepilot/shared'
+import {
+  CSRF_HEADER,
+  CSRF_HEADER_VALUE,
+  sessionResponseSchema,
+  type SessionInfo,
+} from '@routepilot/shared'
+import {
+  afterUnauthenticated,
+  authErrorMessage,
+  firstStep,
+  LOGIN_ATTEMPT_KEY,
+  LOGIN_URL,
+  STORYBLOK_APP_REDIRECT,
+} from './auth/boot'
 
-// M0 placeholder: proves the SPA -> /api -> Fastify path and the shared contract.
-// The real dashboard arrives in M8.
-const health = ref<Health | null>(null)
-const failed = ref(false)
+// M6: sign-in only. The dashboard arrives in M8.
+type View =
+  | { kind: 'loading' }
+  | { kind: 'signed-in'; session: SessionInfo }
+  | { kind: 'signed-out' }
+  | { kind: 'error'; message: string }
+
+const view = ref<View>({ kind: 'loading' })
+
+function startLogin() {
+  sessionStorage.setItem(LOGIN_ATTEMPT_KEY, String(Date.now()))
+  window.location.assign(LOGIN_URL)
+}
+
+async function checkSession() {
+  const res = await fetch('/api/session')
+  if (res.ok) {
+    sessionStorage.removeItem(LOGIN_ATTEMPT_KEY)
+    view.value = { kind: 'signed-in', session: sessionResponseSchema.parse(await res.json()).data }
+    return
+  }
+  if (res.status !== 401) throw new Error(`GET /api/session answered ${res.status}`)
+
+  const lastAttempt = Number(sessionStorage.getItem(LOGIN_ATTEMPT_KEY)) || null
+  if (afterUnauthenticated(lastAttempt, Date.now()).kind === 'start-login') return startLogin()
+  view.value = {
+    kind: 'error',
+    message:
+      'Your browser did not keep the sign-in cookie. Allow third-party cookies for this app, or use a Chromium-based browser.',
+  }
+}
+
+async function logout() {
+  await fetch('/api/auth/logout', { method: 'POST', headers: { [CSRF_HEADER]: CSRF_HEADER_VALUE } })
+  view.value = { kind: 'signed-out' }
+}
 
 onMounted(async () => {
+  const step = firstStep({
+    isTopLevel: window.top === window.self,
+    isDev: import.meta.env.DEV,
+    search: window.location.search,
+  })
+  if (step.kind === 'redirect-to-storyblok') return window.location.assign(STORYBLOK_APP_REDIRECT)
+  if (step.kind === 'auth-error') {
+    view.value = { kind: 'error', message: authErrorMessage(step.reason) }
+    return
+  }
   try {
-    const res = await fetch('/api/health')
-    health.value = healthResponseSchema.parse(await res.json()).data
+    await checkSession()
   } catch {
-    failed.value = true
+    view.value = { kind: 'error', message: 'The API is unreachable. Please try again.' }
   }
 })
 </script>
@@ -20,8 +74,20 @@ onMounted(async () => {
 <template>
   <main>
     <h1>RoutePilot Editorial Health</h1>
-    <p v-if="health">API status: {{ health.status }} (v{{ health.version }})</p>
-    <p v-else-if="failed">API unreachable. Is <code>pnpm dev:api</code> running?</p>
-    <p v-else>Checking API…</p>
+    <p v-if="view.kind === 'loading'">Signing in…</p>
+    <template v-else-if="view.kind === 'signed-in'">
+      <p>
+        Signed in as {{ view.session.user.name }} in space {{ view.session.space.name }} ({{
+          view.session.roles.join(', ') || 'no role'
+        }}).
+      </p>
+      <button type="button" @click="logout">Sign out</button>
+    </template>
+    <template v-else>
+      <p role="alert">
+        {{ view.kind === 'error' ? view.message : 'You are signed out.' }}
+      </p>
+      <button type="button" @click="startLogin">Sign in with Storyblok</button>
+    </template>
   </main>
 </template>
