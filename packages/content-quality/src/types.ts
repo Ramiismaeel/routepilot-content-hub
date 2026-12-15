@@ -93,7 +93,10 @@ export interface StoryAudit {
 export interface AuditSummary {
   totalStories: number
   byStatus: Record<StoryStatus, number>
+  /** Issues per rule. */
   byRule: Partial<Record<RuleId, number>>
+  /** Stories with at least one issue of the rule ("3 stories lack a meta description"). */
+  storiesByRule: Partial<Record<RuleId, number>>
   /** Issues per locale; issues without a locale count for every locale. */
   byLocale: Record<string, number>
 }

@@ -78,7 +78,10 @@ const countsSchema = z.object({
 export const auditSummarySchema = z.object({
   totalStories: z.number().int().nonnegative(),
   byStatus: z.record(storyStatusSchema, z.number().int().nonnegative()),
+  /** Issues per rule. */
   byRule: z.partialRecord(ruleIdSchema, z.number().int().nonnegative()),
+  /** Stories with at least one issue of the rule; what the dashboard cards show. */
+  storiesByRule: z.partialRecord(ruleIdSchema, z.number().int().nonnegative()),
   byLocale: z.record(z.string(), z.number().int().nonnegative()),
 })
 export type AuditSummaryDto = z.infer<typeof auditSummarySchema>

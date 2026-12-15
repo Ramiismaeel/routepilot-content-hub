@@ -150,7 +150,7 @@ routepilot-content-hub/
 - On mount: if it is running as a top-level window (`window.top === window.self`), it redirects to `https://app.storyblok.com/oauth/app_redirect` so Storyblok re-opens it inside the iframe. **Verified:** [OAuth flow docs](https://www.storyblok.com/docs/plugins/oauth-authorization-flow).
 - Calls `GET /api/session` to find out whether it is authenticated; if not, navigates to `/api/auth/start`.
 - Renders the dashboard, search, filters and story detail views from API responses only. No business logic: it never decides whether a story is "incomplete"; the API tells it.
-- UI kit: plain Tailwind or `@storyblok/design-system` (Vue 3), which the Space Plugin docs recommend. Decision deferred to Part 5.
+- UI kit: Tailwind 4, same tokens as `apps/web` (decided in M8: the design system's `latest` npm tag is a 4.0 beta). Details in [space-app.md](space-app.md).
 
 ### 4.3 `apps/api` (Fastify backend)
 
