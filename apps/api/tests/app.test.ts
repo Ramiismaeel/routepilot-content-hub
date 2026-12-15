@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { FastifyInstance } from 'fastify'
-import { apiErrorSchema, healthResponseSchema } from '@routepilot/shared'
+import { apiErrorSchema, healthResponseSchema, readinessResponseSchema } from '@routepilot/shared'
 import { buildApp } from '../src/app.js'
 import { AppError } from '../src/errors/app-error.js'
+import { MemoryStore } from '../src/session/store.js'
 import { testEnv } from './support/env.js'
 
 const env = testEnv({ APP_VERSION: '1.2.3' })
@@ -22,6 +23,42 @@ describe('GET /api/health', () => {
     expect(res.statusCode).toBe(200)
     const body = healthResponseSchema.parse(res.json())
     expect(body.data).toEqual({ status: 'ok', version: '1.2.3' })
+  })
+})
+
+describe('GET /api/health/ready', () => {
+  it('reports the store in use when it answers', async () => {
+    app = await buildApp(env)
+    const res = await app.inject({ method: 'GET', url: '/api/health/ready' })
+
+    expect(res.statusCode).toBe(200)
+    expect(readinessResponseSchema.parse(res.json()).data).toEqual({
+      status: 'ready',
+      store: 'memory',
+    })
+  })
+
+  it('answers 503 SERVICE_UNAVAILABLE when the store does not', async () => {
+    class DownStore extends MemoryStore {
+      override async ping(): Promise<void> {
+        throw new AppError('SERVICE_UNAVAILABLE', 'Session storage is unavailable.')
+      }
+    }
+    app = await buildApp(env, { store: new DownStore() })
+    const res = await app.inject({ method: 'GET', url: '/api/health/ready' })
+
+    expect(res.statusCode).toBe(503)
+    expect(apiErrorSchema.parse(res.json()).error.code).toBe('SERVICE_UNAVAILABLE')
+    // Liveness is unaffected: the process itself is fine.
+    expect((await app.inject({ method: 'GET', url: '/api/health' })).statusCode).toBe(200)
+  })
+
+  it.runIf(Boolean(process.env.TEST_REDIS_URL))('uses Redis when REDIS_URL is set', async () => {
+    app = await buildApp(
+      testEnv({ REDIS_URL: process.env.TEST_REDIS_URL ?? '', REDIS_KEY_PREFIX: 'test:app:' }),
+    )
+    const res = await app.inject({ method: 'GET', url: '/api/health/ready' })
+    expect(readinessResponseSchema.parse(res.json()).data.store).toBe('redis')
   })
 })
 

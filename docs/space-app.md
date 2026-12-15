@@ -80,13 +80,14 @@ sequenceDiagram
 - **Empty result:** "No stories match these filters" with "Clear filters".
 - **401 anywhere:** the shell starts a new login, with the M6 login-loop guard.
 
-| Error code         | Cause                                            | Shown as                 |
-| ------------------ | ------------------------------------------------ | ------------------------ |
-| `RATE_LIMITED`     | 20 audits/min per session                        | Too many requests        |
-| `UPSTREAM_ERROR`   | Management API failed                            | Storyblok did not answer |
-| `FORBIDDEN`        | Role cannot read content                         | No access (no retry)     |
-| `NETWORK_ERROR`    | No answer, or proxy/hosting error page (502/504) | API unreachable          |
-| `INVALID_RESPONSE` | Response does not match the shared schema        | App and API disagree     |
+| Error code            | Cause                                            | Shown as                 |
+| --------------------- | ------------------------------------------------ | ------------------------ |
+| `RATE_LIMITED`        | 20 audits/min per session                        | Too many requests        |
+| `UPSTREAM_ERROR`      | Management API failed                            | Storyblok did not answer |
+| `SERVICE_UNAVAILABLE` | Session store (Redis) unreachable (M9a)          | Service unavailable      |
+| `FORBIDDEN`           | Role cannot read content                         | No access (no retry)     |
+| `NETWORK_ERROR`       | No answer, or proxy/hosting error page (502/504) | API unreachable          |
+| `INVALID_RESPONSE`    | Response does not match the shared schema        | App and API disagree     |
 
 ## Security notes
 

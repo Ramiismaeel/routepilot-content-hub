@@ -3,6 +3,14 @@ import { loadEnv } from '../src/config/env.js'
 import { TEST_OAUTH } from './support/env.js'
 
 const valid = { NODE_ENV: 'development', ...TEST_OAUTH }
+/** Fake host; the value is never connected to. */
+const TLS_REDIS = 'rediss://default:fake-password@redis.example.com:6379'
+const prod = {
+  ...valid,
+  NODE_ENV: 'production',
+  APP_BASE_URL: 'https://editorial.example.com',
+  REDIS_URL: TLS_REDIS,
+}
 
 describe('loadEnv', () => {
   it('fails fast with the variable name on invalid input', () => {
@@ -25,11 +33,10 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...valid, APP_BASE_URL: 'http://editorial.example.com' })).toThrow(
       /APP_BASE_URL: must use https/,
     )
-    expect(() => loadEnv({ ...valid, NODE_ENV: 'production' })).toThrow(/must use https/)
-    expect(
-      loadEnv({ ...valid, NODE_ENV: 'production', APP_BASE_URL: 'https://editorial.example.com' })
-        .APP_BASE_URL,
-    ).toBe('https://editorial.example.com')
+    expect(() => loadEnv({ ...prod, APP_BASE_URL: 'http://localhost:5173' })).toThrow(
+      /must use https/,
+    )
+    expect(loadEnv(prod).APP_BASE_URL).toBe('https://editorial.example.com')
   })
 
   it('rejects an app URL with a path', () => {
@@ -45,17 +52,11 @@ describe('loadEnv', () => {
 
   it('refuses the OAuth stand-in override in production', () => {
     expect(() =>
-      loadEnv({
-        ...valid,
-        NODE_ENV: 'production',
-        APP_BASE_URL: 'https://editorial.example.com',
-        STORYBLOK_OAUTH_ORIGIN_OVERRIDE: 'http://127.0.0.1:4010',
-      }),
+      loadEnv({ ...prod, STORYBLOK_OAUTH_ORIGIN_OVERRIDE: 'http://127.0.0.1:4010' }),
     ).toThrow(/STORYBLOK_OAUTH_ORIGIN_OVERRIDE/)
   })
 
   it('refuses a Personal Access Token in production, accepts it in development', () => {
-    const prod = { ...valid, NODE_ENV: 'production', APP_BASE_URL: 'https://editorial.example.com' }
     expect(() => loadEnv({ ...prod, STORYBLOK_PERSONAL_ACCESS_TOKEN: 'pat' })).toThrow(
       /STORYBLOK_PERSONAL_ACCESS_TOKEN/,
     )
@@ -69,5 +70,21 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...valid, MAPI_REQUESTS_PER_SECOND: '7' })).toThrow(
       /MAPI_REQUESTS_PER_SECOND/,
     )
+  })
+
+  it('requires a TLS Redis in production, and allows the memory store elsewhere', () => {
+    expect(() => loadEnv({ ...prod, REDIS_URL: undefined })).toThrow(
+      /REDIS_URL: is required in production/,
+    )
+    expect(() => loadEnv({ ...prod, REDIS_URL: 'redis://redis.example.com:6379' })).toThrow(
+      /REDIS_URL: must use rediss/,
+    )
+    expect(loadEnv(valid).REDIS_URL).toBeUndefined()
+  })
+
+  it('rejects a non-Redis URL without echoing it', () => {
+    const run = () => loadEnv({ ...valid, REDIS_URL: 'https://user:hunter2@example.com' })
+    expect(run).toThrow(/REDIS_URL: must start with redis/)
+    expect(run).not.toThrow(/hunter2/)
   })
 })

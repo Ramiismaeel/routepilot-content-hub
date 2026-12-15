@@ -217,7 +217,7 @@ sequenceDiagram
 | `400/401` (`invalid_grant`): revoked, expired, app uninstalled | Delete the session, `401 UNAUTHENTICATED` (the app logs in again) |
 | Network, timeout, `5xx`, `429`                                 | Keep the session, `502 UPSTREAM_ERROR` (a later request retries)  |
 
-Why only one refresh per session: if Storyblok rotates refresh tokens, two parallel refreshes would spend the same token twice and the second would fail, logging the editor out. The in-flight map coordinates requests **in one process**. With several serverless instances, a Redis lock (`SET NX PX`) is needed (M9).
+Why only one refresh per session: if Storyblok rotates refresh tokens, two parallel refreshes would spend the same token twice and the second would fail, logging the editor out. The in-flight map coordinates requests **in one process**. Across serverless instances (M9a), the refresh runs under a lock in the store: `SET refresh_lock:<sha256(sid)> <random owner> NX EX 15`. The holder re-reads the session (another instance may have just refreshed), refreshes, saves, and releases the lock with a compare-and-delete Lua script, so it never deletes a lock that expired and was taken by someone else. Other instances poll the session every 100 ms for up to 5 s and use the new token; if none appears they answer `502` and keep the session (the client retries after the lock expired).
 
 Refreshing never extends the session: `sessionExpiresAt` (8 hours by default) is absolute. Re-login is silent while the editor is signed in to Storyblok, so a short session costs nothing.
 
@@ -276,9 +276,9 @@ The override is refused when `NODE_ENV=production`, so it cannot be left on by m
 
 ## 10. Production token persistence
 
-- **Store:** Redis (Upstash on Vercel) implementing the same `KeyValueStore` (`SET key value EX ttl`, `GET`, `GETDEL`, `DEL`). In-memory storage is wrong on serverless: instances do not share memory. M9.
+- **Store (done in M9a):** `RedisStore` (`apps/api/src/session/redis-store.ts`, `redis` 6.4) implements the same `KeyValueStore` (`SET key value EX ttl`, `GET`, `GETDEL`, `DEL`, `SET NX EX`, compare-and-delete). Required in production; setup in [deployment.md](deployment.md).
 - **Encryption at rest** is already in place, so a Redis dump contains no usable tokens or session ids. Key rotation: support a list of keys (decrypt with any, encrypt with the newest).
-- **Refresh lock** across instances: `SET lock:<session> NX PX 10000`.
+- **Refresh lock** across instances (done in M9a): see section 6.
 - **Uninstall:** Storyblok's app webhooks could delete all sessions of a space; until then, an uninstalled app's refresh fails and the session ends.
 - **Revocation:** Storyblok documents no token revocation endpoint, so logout deletes our session; tokens expire on their own.
 
@@ -288,4 +288,4 @@ The override is refused when `NODE_ENV=production`, so it cannot be left on by m
 - `/api/auth/start` takes no `space_id`: the authorize request has no space parameter; the space arrives in the callback.
 - The callback redirects to `/` without `space_id`/`user_id` in the URL: our session is keyed by an opaque id, not by space and user.
 - `scope` is a constant, not `OAUTH_SCOPE` in the environment.
-- Encryption key and store abstraction as planned; Redis deferred to M9.
+- Encryption key and store abstraction as planned; Redis added in M9a.

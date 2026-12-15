@@ -38,66 +38,72 @@ Defined once in `packages/shared` and used by the API and the Space App:
 - Success: `{ "data": ..., "meta": { "page", "perPage", "total" } }`. `meta` is only present on lists.
 - Error: `{ "error": { "code", "message", "requestId", "details"? } }`.
 
-| Code               | HTTP | When                                                              |
-| ------------------ | ---- | ----------------------------------------------------------------- |
-| `BAD_REQUEST`      | 400  | Malformed request (invalid JSON, ...)                             |
-| `VALIDATION_ERROR` | 400  | Zod rejected query/params/body; `details` = `[{ path, message }]` |
-| `UNAUTHENTICATED`  | 401  | No session                                                        |
-| `FORBIDDEN`        | 403  | Signed in, but not allowed (e.g. another space)                   |
-| `NOT_FOUND`        | 404  | Unknown route or resource                                         |
-| `RATE_LIMITED`     | 429  | Too many requests; `retry-after` header says when to retry        |
-| `UPSTREAM_ERROR`   | 502  | Storyblok failed                                                  |
-| `INTERNAL_ERROR`   | 500  | A bug; details only in the log                                    |
+| Code                  | HTTP | When                                                              |
+| --------------------- | ---- | ----------------------------------------------------------------- |
+| `BAD_REQUEST`         | 400  | Malformed request (invalid JSON, ...)                             |
+| `VALIDATION_ERROR`    | 400  | Zod rejected query/params/body; `details` = `[{ path, message }]` |
+| `UNAUTHENTICATED`     | 401  | No session                                                        |
+| `FORBIDDEN`           | 403  | Signed in, but not allowed (e.g. another space)                   |
+| `NOT_FOUND`           | 404  | Unknown route or resource                                         |
+| `RATE_LIMITED`        | 429  | Too many requests; `retry-after` header says when to retry        |
+| `UPSTREAM_ERROR`      | 502  | Storyblok failed                                                  |
+| `SERVICE_UNAVAILABLE` | 503  | The session store (Redis) is unreachable (M9a)                    |
+| `INTERNAL_ERROR`      | 500  | A bug; details only in the log                                    |
 
 ## Endpoints
 
-| Endpoint                          | Auth    | Status                                                                                                                                         |
-| --------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/health`                 | none    | M0. Not rate limited.                                                                                                                          |
-| `GET /api/session`                | session | `{ user, space, roles }`, never tokens. 401 starts the login.                                                                                  |
-| `GET /api/auth/start`             | none    | M6. Creates state + PKCE, sets `rp_tx`, 302 to Storyblok authorize.                                                                            |
-| `GET /api/auth/callback`          | `rp_tx` | M6. Validates, exchanges the code, creates the session, 302 to `/` or `/?auth_error=<reason>`.                                                 |
-| `POST /api/auth/logout`           | CSRF    | M6. Deletes the session, clears `rp_sid`, 204. Needs header `x-routepilot-csrf: 1`.                                                            |
-| `GET /api/stories`                | session | M7. One page of stories from the Management API (`page`, `perPage`, `search`).                                                                 |
-| `GET /api/content-audit`          | session | M7. Space-wide audit: summary + filtered list (`locale`, `status`, `contentType`, `search`, `page`, `perPage`). Own limit: 20/min per session. |
-| `GET /api/content-audit/:storyId` | session | M7. Full issue list for one story, from fresh content.                                                                                         |
+| Endpoint                            | Auth    | Status                                                                                                                                         |
+| ----------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/health`                   | none    | M0. Liveness, touches nothing else. Not rate limited.                                                                                          |
+| `GET /api/health/ready`             | none    | M9a. Readiness: pings the session store; `{ status: "ready", store: "redis" \| "memory" }` or 503 `SERVICE_UNAVAILABLE`.                       |
+| `GET /`, `/index.html`, `/assets/*` | none    | M9a. The built Space App, embedded in the bundle (only in deployments; Vite serves it in development). See [deployment.md](deployment.md).     |
+| `GET /api/session`                  | session | `{ user, space, roles }`, never tokens. 401 starts the login.                                                                                  |
+| `GET /api/auth/start`               | none    | M6. Creates state + PKCE, sets `rp_tx`, 302 to Storyblok authorize.                                                                            |
+| `GET /api/auth/callback`            | `rp_tx` | M6. Validates, exchanges the code, creates the session, 302 to `/` or `/?auth_error=<reason>`.                                                 |
+| `POST /api/auth/logout`             | CSRF    | M6. Deletes the session, clears `rp_sid`, 204. Needs header `x-routepilot-csrf: 1`.                                                            |
+| `GET /api/stories`                  | session | M7. One page of stories from the Management API (`page`, `perPage`, `search`).                                                                 |
+| `GET /api/content-audit`            | session | M7. Space-wide audit: summary + filtered list (`locale`, `status`, `contentType`, `search`, `page`, `perPage`). Own limit: 20/min per session. |
+| `GET /api/content-audit/:storyId`   | session | M7. Full issue list for one story, from fresh content.                                                                                         |
 
 The OAuth flow, cookies and refresh are explained in [oauth-flow.md](oauth-flow.md).
 
 ## Cross-cutting pieces
 
-| Concern          | Where                                 | Notes                                                                                                                           |
-| ---------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Configuration    | `src/config/env.ts`                   | Zod-validated at boot; the process stops on invalid config and prints names, not values.                                        |
-| Errors           | `src/plugins/error-handler.ts`        | One envelope for every error. Unknown errors become `INTERNAL_ERROR` without internals.                                         |
-| Authentication   | `src/plugins/auth.ts`                 | `request.auth` (user + space + roles, never tokens) and the `requireAuth` preHandler.                                           |
-| Session          | `src/plugins/session.ts`              | Resolves the `rp_sid` cookie to `request.auth` on every request; unknown ids stay anonymous.                                    |
-| CSRF             | `src/plugins/csrf.ts`                 | `requireCsrfHeader` preHandler for state-changing routes (the cookie is `SameSite=None`).                                       |
-| Rate limiting    | `src/plugins/rate-limit.ts`           | `@fastify/rate-limit`, per verified session or per IP, in memory. Redis-backed in M9.                                           |
-| Security headers | `src/plugins/security-headers.ts`     | `x-request-id`, `nosniff`, `no-store`, `no-referrer`.                                                                           |
-| Logging          | `src/app.ts`, `src/lib/redact-url.ts` | Pino. `authorization`, `cookie`, `set-cookie` redacted by path; `code`, `state` and token query parameters redacted in the URL. |
+| Concern          | Where                                 | Notes                                                                                                                            |
+| ---------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Configuration    | `src/config/env.ts`                   | Zod-validated at boot; the process stops on invalid config and prints names, not values.                                         |
+| Errors           | `src/plugins/error-handler.ts`        | One envelope for every error. Unknown errors become `INTERNAL_ERROR` without internals.                                          |
+| Authentication   | `src/plugins/auth.ts`                 | `request.auth` (user + space + roles, never tokens) and the `requireAuth` preHandler.                                            |
+| Session          | `src/plugins/session.ts`              | Resolves the `rp_sid` cookie to `request.auth` on every request; unknown ids stay anonymous.                                     |
+| CSRF             | `src/plugins/csrf.ts`                 | `requireCsrfHeader` preHandler for state-changing routes (the cookie is `SameSite=None`).                                        |
+| Rate limiting    | `src/plugins/rate-limit.ts`           | `@fastify/rate-limit`, per verified session or per IP, in memory (per instance on Vercel; reviewed in M9b).                      |
+| Session store    | `src/session/`                        | `KeyValueStore`: `RedisStore` (deployments, required in production) or `MemoryStore` (local, tests). One contract test for both. |
+| Security headers | `src/plugins/security-headers.ts`     | `x-request-id`, `nosniff`, `no-store`, `no-referrer`; HSTS when `APP_BASE_URL` is https. Space App CSP in `modules/space-app`.   |
+| Logging          | `src/app.ts`, `src/lib/redact-url.ts` | Pino. `authorization`, `cookie`, `set-cookie` redacted by path; `code`, `state` and token query parameters redacted in the URL.  |
 
 ## Environment
 
-| Variable                          | Default                             | Purpose                                                                                    |
-| --------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------ |
-| `NODE_ENV`                        | `development`                       | `development` enables pretty logs                                                          |
-| `PORT`, `HOST`                    | `3001`, `0.0.0.0`                   | Listen address                                                                             |
-| `LOG_LEVEL`                       | `info`                              | Pino level                                                                                 |
-| `APP_VERSION`                     | `0.0.0`                             | Returned by health                                                                         |
-| `TRUST_PROXY`                     | `false`                             | `true` on Vercel so `request.ip` is the client, not the proxy                              |
-| `RATE_LIMIT_PER_MINUTE`           | `120`                               | Requests per client per minute                                                             |
-| `STORYBLOK_CLIENT_ID`             | required                            | From the plugin's OAuth settings                                                           |
-| `STORYBLOK_CLIENT_SECRET`         | required, **secret**                | Never leaves the server                                                                    |
-| `APP_BASE_URL`                    | required                            | Origin of Space App + API. https, except `http://localhost` outside production             |
-| `OAUTH_REDIRECT_URI`              | `${APP_BASE_URL}/api/auth/callback` | Must match the plugin settings exactly                                                     |
-| `SESSION_ENCRYPTION_KEY`          | required, **secret**                | 32 bytes base64 (`openssl rand -base64 32`), AES-256-GCM for sessions at rest              |
-| `SESSION_TTL_SECONDS`             | `28800` (8 h)                       | Absolute session lifetime                                                                  |
-| `STORYBLOK_OAUTH_ORIGIN_OVERRIDE` | unset                               | Local stand-in only; refused in production                                                 |
-| `MAPI_REQUESTS_PER_SECOND`        | `3`                                 | Management API requests per second per space (3 Starter, 6 paid plans; max 6)              |
-| `AUDIT_MAX_STORIES`               | `300`                               | Stories audited per `/api/content-audit` call; above it the result is `truncated`          |
-| `AUDIT_RATE_LIMIT_PER_MINUTE`     | `20`                                | Per-session limit for `/api/content-audit`                                                 |
-| `STORYBLOK_PERSONAL_ACCESS_TOKEN` | unset, **secret**                   | Local dev only: MAPI calls use this PAT instead of the editor token; refused in production |
+| Variable                          | Default                             | Purpose                                                                                      |
+| --------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                        | `development`                       | `development` enables pretty logs                                                            |
+| `PORT`, `HOST`                    | `3001`, `0.0.0.0`                   | Listen address                                                                               |
+| `LOG_LEVEL`                       | `info`                              | Pino level                                                                                   |
+| `APP_VERSION`                     | `0.0.0`                             | Returned by health                                                                           |
+| `TRUST_PROXY`                     | `false`                             | `true` on Vercel so `request.ip` is the client, not the proxy                                |
+| `RATE_LIMIT_PER_MINUTE`           | `120`                               | Requests per client per minute                                                               |
+| `STORYBLOK_CLIENT_ID`             | required                            | From the plugin's OAuth settings                                                             |
+| `STORYBLOK_CLIENT_SECRET`         | required, **secret**                | Never leaves the server                                                                      |
+| `APP_BASE_URL`                    | required                            | Origin of Space App + API. https, except `http://localhost` outside production               |
+| `OAUTH_REDIRECT_URI`              | `${APP_BASE_URL}/api/auth/callback` | Must match the plugin settings exactly                                                       |
+| `SESSION_ENCRYPTION_KEY`          | required, **secret**                | 32 bytes base64 (`openssl rand -base64 32`), AES-256-GCM for sessions at rest                |
+| `SESSION_TTL_SECONDS`             | `28800` (8 h)                       | Absolute session lifetime                                                                    |
+| `STORYBLOK_OAUTH_ORIGIN_OVERRIDE` | unset                               | Local stand-in only; refused in production                                                   |
+| `MAPI_REQUESTS_PER_SECOND`        | `3`                                 | Management API requests per second per space (3 Starter, 6 paid plans; max 6)                |
+| `AUDIT_MAX_STORIES`               | `300`                               | Stories audited per `/api/content-audit` call; above it the result is `truncated`            |
+| `AUDIT_RATE_LIMIT_PER_MINUTE`     | `20`                                | Per-session limit for `/api/content-audit`                                                   |
+| `STORYBLOK_PERSONAL_ACCESS_TOKEN` | unset, **secret**                   | Local dev only: MAPI calls use this PAT instead of the editor token; refused in production   |
+| `REDIS_URL`                       | unset, **secret**                   | `redis://` or `rediss://`. Unset = in-memory store. Required (and `rediss://`) in production |
+| `REDIS_KEY_PREFIX`                | `routepilot:`                       | Namespace for all keys; differ per environment if one Redis is shared                        |
 
 ## Run it
 

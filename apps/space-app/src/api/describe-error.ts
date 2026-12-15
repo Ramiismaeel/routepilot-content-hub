@@ -39,6 +39,13 @@ export function describeError(error: unknown): ErrorDescription {
         retryable: true,
         requestId,
       }
+    case 'SERVICE_UNAVAILABLE':
+      return {
+        title: 'Service unavailable',
+        detail: 'The RoutePilot API cannot reach its session storage. Try again in a moment.',
+        retryable: true,
+        requestId,
+      }
     case 'FORBIDDEN':
       return {
         title: 'No access',

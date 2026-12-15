@@ -1,0 +1,91 @@
+name: Deploy
+
+# Production deploys run here, not through Vercel's Git integration
+# (vercel.json: git.deploymentEnabled false), so nothing ships unless the
+# CI workflow passed on the same commit.
+#
+# Off until configured: set the repository variable DEPLOY_ENABLED=true and
+# the secrets listed in docs/deployment.md, section 6.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # A GitHub Environment: holds the secrets, can require an approval.
+    environment: production
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Public website: published content, ISR.
+          - name: web
+            project_secret: VERCEL_PROJECT_ID_WEB
+            smoke_url_var: WEB_URL
+            smoke_path: /
+          # Same app, preview build: drafts + Visual Editor (Storyblok preview URL).
+          - name: web-preview
+            project_secret: VERCEL_PROJECT_ID_WEB_PREVIEW
+            smoke_url_var: WEB_PREVIEW_URL
+            smoke_path: /
+          # Space App + API on one origin (apps/api serves the built Space App).
+          - name: editorial
+            project_secret: VERCEL_PROJECT_ID_EDITORIAL
+            smoke_url_var: EDITORIAL_URL
+            smoke_path: /api/health/ready
+    name: deploy (${{ matrix.name }})
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets[matrix.project_secret] }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The commit CI tested, not whatever main points to now.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@69
+
+      # Project settings (root directory, framework) and production env vars.
+      - name: Pull Vercel settings
+        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+
+      - name: Build
+        run: vercel build --prod --token="$VERCEL_TOKEN"
+
+      - name: Deploy
+        run: vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      # Production domain answers after the alias moved. Skipped when the
+      # matching repository variable (e.g. EDITORIAL_URL) is not set.
+      - name: Smoke test
+        if: vars[matrix.smoke_url_var] != ''
+        env:
+          BASE_URL: ${{ vars[matrix.smoke_url_var] }}
+        run: curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors "$BASE_URL${{ matrix.smoke_path }}" > /dev/null

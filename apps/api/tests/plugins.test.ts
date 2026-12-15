@@ -31,6 +31,17 @@ describe('security headers', () => {
     expect(notFound.headers['x-request-id']).toBe(error.requestId)
   })
 
+  it('sends HSTS only when the app is served over https', async () => {
+    const local = await start()
+    const plain = await local.inject({ method: 'GET', url: '/api/health' })
+    expect(plain.headers['strict-transport-security']).toBeUndefined()
+    await local.close()
+
+    const deployed = await start({ APP_BASE_URL: 'https://editorial.example.com' })
+    const secure = await deployed.inject({ method: 'GET', url: '/api/health' })
+    expect(secure.headers['strict-transport-security']).toBe('max-age=63072000; includeSubDomains')
+  })
+
   it('ignores a request id sent by the client', async () => {
     const api = await start()
     const res = await api.inject({

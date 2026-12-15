@@ -17,6 +17,7 @@ export const errorCodeSchema = z.enum([
   'NOT_FOUND',
   'RATE_LIMITED',
   'UPSTREAM_ERROR',
+  'SERVICE_UNAVAILABLE',
   'INTERNAL_ERROR',
 ])
 export type ErrorCode = z.infer<typeof errorCodeSchema>

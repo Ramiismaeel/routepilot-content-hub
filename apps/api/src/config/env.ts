@@ -11,6 +11,13 @@ const originUrl = z
   })
   .transform((url) => url.origin)
 
+/** redis:// or rediss:// (TLS). The URL carries the password: never log it. */
+const redisUrl = z
+  .url()
+  .refine((value) => ['redis:', 'rediss:'].includes(new URL(value).protocol), {
+    message: 'must start with redis:// or rediss://',
+  })
+
 /** 32 random bytes, base64-encoded. Generate with: openssl rand -base64 32 */
 const encryptionKey = z
   .string()
@@ -72,6 +79,17 @@ const envSchema = z
     // the stand-in). Refused in production: a PAT acts with its owner's full
     // rights, not the editor's.
     STORYBLOK_PERSONAL_ACCESS_TOKEN: z.string().min(1).optional(),
+
+    // ----- Session store (M9) -----
+    // Sessions, OAuth transactions and refresh locks. Without it the API uses
+    // an in-memory store, which is refused in production (see below).
+    REDIS_URL: redisUrl.optional(),
+    // Namespace for every key. Use a different prefix per environment when
+    // preview and production share one Redis database.
+    REDIS_KEY_PREFIX: z
+      .string()
+      .regex(/^[a-z0-9:_-]*$/i, 'letters, digits, ":", "_" and "-" only')
+      .default('routepilot:'),
   })
   .superRefine((env, ctx) => {
     const appUrl = new URL(env.APP_BASE_URL)
@@ -91,6 +109,24 @@ const envSchema = z
         path: ['STORYBLOK_PERSONAL_ACCESS_TOKEN'],
         message: 'is a local development aid and must not be set in production',
       })
+    }
+    if (env.NODE_ENV === 'production') {
+      // Serverless instances share no memory: an in-memory session store would
+      // lose logins between the start and the callback, and on every cold start.
+      if (!env.REDIS_URL) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['REDIS_URL'],
+          message: 'is required in production (the in-memory store is for local development)',
+        })
+      } else if (new URL(env.REDIS_URL).protocol !== 'rediss:') {
+        // Session records are encrypted, but the Redis password is not.
+        ctx.addIssue({
+          code: 'custom',
+          path: ['REDIS_URL'],
+          message: 'must use rediss:// (TLS) in production',
+        })
+      }
     }
     if (env.STORYBLOK_OAUTH_ORIGIN_OVERRIDE && env.NODE_ENV === 'production') {
       ctx.addIssue({
