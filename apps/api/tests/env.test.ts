@@ -53,4 +53,21 @@ describe('loadEnv', () => {
       }),
     ).toThrow(/STORYBLOK_OAUTH_ORIGIN_OVERRIDE/)
   })
+
+  it('refuses a Personal Access Token in production, accepts it in development', () => {
+    const prod = { ...valid, NODE_ENV: 'production', APP_BASE_URL: 'https://editorial.example.com' }
+    expect(() => loadEnv({ ...prod, STORYBLOK_PERSONAL_ACCESS_TOKEN: 'pat' })).toThrow(
+      /STORYBLOK_PERSONAL_ACCESS_TOKEN/,
+    )
+    expect(
+      loadEnv({ ...valid, STORYBLOK_PERSONAL_ACCESS_TOKEN: 'pat' }).STORYBLOK_PERSONAL_ACCESS_TOKEN,
+    ).toBe('pat')
+  })
+
+  it('caps the Management API rate at the paid-plan limit of 6 per second', () => {
+    expect(loadEnv(valid).MAPI_REQUESTS_PER_SECOND).toBe(3)
+    expect(() => loadEnv({ ...valid, MAPI_REQUESTS_PER_SECOND: '7' })).toThrow(
+      /MAPI_REQUESTS_PER_SECOND/,
+    )
+  })
 })

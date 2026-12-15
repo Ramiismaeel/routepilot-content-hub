@@ -1,5 +1,6 @@
 export * from './api-envelope.js'
 export * from './auth.js'
+export * from './content.js'
 export * from './health.js'
 export * from './pagination.js'
 export * from './session.js'

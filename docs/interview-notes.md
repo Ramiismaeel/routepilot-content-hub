@@ -309,3 +309,63 @@ One entry per important decision, added as each milestone lands. Each entry answ
 5. **Disadvantages:** It proves protocol conformance, not Storyblok's behaviour (consent screen, iframe, scope enforcement, rotation).
 6. **Production improvement:** A live checklist run with real credentials (docs/oauth-flow.md, section 9), then a smoke test in a preview environment.
 7. **Likely questions:** "Isn't this a mock?" (it is a second implementation of the server side of the protocol; the client code is the real one and nothing is bypassed). "How do you stop the override reaching production?" (env validation refuses it with `NODE_ENV=production`).
+
+## M7: Official Management API client behind an own adapter
+
+1. **What:** `apps/api/src/adapters/storyblok-mapi/client.ts` wraps `@storyblok/management-api-client` 1.0.0. The rest of the API sees a three-method `ManagementApi` interface (`listStories`, `listAllStories`, `getStory`) with Zod-validated results and `AppError` failures.
+2. **Why:** The project rules prefer official SDKs. Unlike the OAuth package in M6, this one fits: it takes an OAuth token (sends `Bearer`) or a PAT (sends it raw), picks the regional host from the space id, paces requests with a token bucket and retries 429 with backoff and `Retry-After`. The adapter keeps that dependency in one file.
+3. **Alternatives:** Plain `fetch` like the OAuth client; `storyblok-js-client` (built for the Delivery API); calling the SDK directly from routes.
+4. **Advantages:** No hand-written rate limiter or retry loop; the header and region differences are handled by Storyblok's own code; tests swap the base URL for a local stub and exercise the real SDK over HTTP.
+5. **Disadvantages:** A 1.0.0 package (released December 2026) with defaults made for scripts (12 retries, up to 20 s each), so they are overridden (2 retries, 5 s backoff, 15 s timeout). Its own types are not runtime checks, hence Zod on the fields we read.
+6. **Production improvement:** A Redis-backed `RateLimiter` (the SDK accepts one) so all serverless instances share one budget.
+7. **Likely questions:** "Why an adapter around an SDK?" (one place for error mapping and validation, and the routes don't depend on SDK types). "Why did you use the SDK here but not for OAuth?" (the OAuth package hardcodes scopes and stores tokens in a signed cookie; this one has no such trade-off).
+
+## M7: One request per story, cached per story version
+
+1. **What:** A space audit lists stories (100 per page), then fetches each story's content. Results are cached in memory under `(space, story id, updated_at)`, bounded LRU. `AUDIT_MAX_STORIES` (300) caps one audit; the response says `truncated` when hit.
+2. **Why:** The Management API list endpoint returns stories without `content` (documented). Auditing needs the content. `updated_at` changes on every save, so a cached audit can never be stale.
+3. **Alternatives:** Content Delivery API with a preview token (one request per 100 stories, but needs a token the OAuth grant doesn't give, and is a different permission model); `with_summary` (only a summary); a background job.
+4. **Advantages:** Second and later audits cost only the list pages. No invalidation logic.
+5. **Disadvantages:** The first audit of a large space is slow: 300 stories at 3 requests/s is about 100 s, near serverless time limits. The cache is per instance and is lost on cold starts.
+6. **Production improvement:** Storyblok webhooks (story published, saved, deleted) feed a queue; a worker audits changed stories and stores results in Redis; the endpoint only reads. The dashboard is then instant and the MAPI budget is spent once per change.
+7. **Likely questions:** "Isn't a cache shared between users a data leak?" (results are only served for ids the current user's own list request returned, and keys include the space). "What if rules change?" (deploying restarts the process; with Redis, put a rules version in the key).
+
+## M7: Respecting the Management API rate limit
+
+1. **What:** One rate limiter per space for the whole process (`MAPI_REQUESTS_PER_SECOND`, default 3, max 6), at most that many story requests in flight, two retries on 429, then `RATE_LIMITED`. `/api/content-audit` has its own per-session limit (20/min) on top of the global one.
+2. **Why:** Storyblok allows 3 requests/s on Starter and 6 on paid plans. One editor's dashboard should not exhaust the budget other tools (or other editors) in the same space need.
+3. **Alternatives:** Per-request limiters (useless: every request would start with a full budget); no proactive limiting, only reacting to 429.
+4. **Advantages:** Throttling happens before Storyblok has to say no; the limiter adapts down after a 429 and recovers.
+5. **Disadvantages:** Per-space sharing is conservative: Storyblok limits per token, so two editors could go faster than we let them. Per-process only.
+6. **Production improvement:** Shared limiter in Redis; queue-based audits (see above) make the request path cheap anyway.
+7. **Likely questions:** "Why limit per space and not per token?" (simpler, safe in dev mode where everyone uses the same PAT, and the dashboard isn't latency-critical). "What does the client see on 429?" (`RATE_LIMITED` with a retry message; the API itself also sends `retry-after` for its own limit).
+
+## M7: Dev mode with a Personal Access Token, behind a real login
+
+1. **What:** With `STORYBLOK_PERSONAL_ACCESS_TOKEN` set (refused when `NODE_ENV=production`), the Management API calls use that PAT instead of the editor's OAuth token. The login still runs (through the stand-in), the session is still required and refreshed; only the credential sent to Storyblok changes. The space always comes from the session.
+2. **Why:** A free plan cannot register an OAuth app, but the dashboard must show real data, and the brief forbids mock authentication.
+3. **Alternatives:** Skip auth in dev (a mock login, forbidden); fixtures only (no real data); a PAT in the Space App (a secret in the browser).
+4. **Advantages:** Same code path as production except one branch; real content from Rami's space; the PAT never leaves the API.
+5. **Disadvantages:** A PAT acts with its owner's full rights, not the signed-in editor's role, so permission behaviour is not tested in dev.
+6. **Production improvement:** Remove the branch once real OAuth credentials exist, or keep it only in a dev build.
+7. **Likely questions:** "How do you make sure this never runs in production?" (env validation refuses it, a boot warning is logged, and the test suite checks both). "Why is the PAT sent without `Bearer`?" (Storyblok expects the raw PAT; the SDK handles the difference).
+
+## M7: Treating Storyblok's responses as untrusted input
+
+1. **What:** Zod validates the fields we read from every MAPI response. A failure becomes `UPSTREAM_ERROR` 502, never a `ZodError`. Storyblok status codes map to our own codes and messages; Storyblok's body is never echoed.
+2. **Why:** The central error handler turns a `ZodError` into 400 `VALIDATION_ERROR`, which would blame the client for Storyblok's response. And error bodies could contain details we don't want to forward.
+3. **Alternatives:** Trust the SDK's TypeScript types (compile time only); pass Storyblok errors through.
+4. **Advantages:** A changed API shape fails loudly with a path list in the log, not as `undefined` deep in the audit engine.
+5. **Disadvantages:** Schemas to maintain alongside the SDK's types.
+6. **Production improvement:** Alerting on `UPSTREAM_ERROR` rates; contract tests against a real space in a nightly job.
+7. **Likely questions:** "Why both SDK types and Zod?" (types describe what should arrive, Zod checks what did). "Why does 401 from Storyblok mean 401 for us?" (the token was revoked, e.g. app uninstalled; the Space App starts a new login).
+
+## M7: Locale-aware audit filters and an unfiltered summary
+
+1. **What:** `GET /api/content-audit` returns the summary of the whole space plus a filtered, paginated list. With `locale=de`, every story is re-evaluated with only German issues and issues that apply to all locales, so its status means "in German". Unknown locales are rejected before any Storyblok request. Order: incomplete first, then most errors.
+2. **Why:** The dashboard's overview numbers should not jump when a filter changes; the list should answer the editor's actual question ("what is incomplete in German?").
+3. **Alternatives:** Filter on the raw status (a story incomplete only in English would show up under German); server-side search through MAPI `search` (would need a separate audit per search).
+4. **Advantages:** One cached audit serves every filter combination; filtering is a pure, unit-tested function.
+5. **Disadvantages:** Filtering and paging in memory needs the full audit first.
+6. **Production improvement:** With pre-computed audits in Redis, filter in the store (or a database) instead of in memory.
+7. **Likely questions:** "Why does `meta.total` differ from `summary.totalStories`?" (one counts the filtered list, the other the space). "Where is the contract defined?" (`packages/shared/src/content.ts`; the API assigns engine results to those types, so drift is a compile error).
