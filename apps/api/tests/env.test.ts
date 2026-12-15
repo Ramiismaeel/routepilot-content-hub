@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest'
+import { loadEnv } from '../src/config/env.js'
+import { TEST_OAUTH } from './support/env.js'
+
+const valid = { NODE_ENV: 'development', ...TEST_OAUTH }
+
+describe('loadEnv', () => {
+  it('fails fast with the variable name on invalid input', () => {
+    expect(() => loadEnv({ ...valid, PORT: 'abc' })).toThrow(/PORT/)
+  })
+
+  it('lists missing OAuth variables by name, never by value', () => {
+    const run = () => loadEnv({ NODE_ENV: 'development', STORYBLOK_CLIENT_SECRET: 'top-secret' })
+    expect(run).toThrow(/STORYBLOK_CLIENT_ID/)
+    expect(run).toThrow(/APP_BASE_URL/)
+    expect(run).toThrow(/SESSION_ENCRYPTION_KEY/)
+    expect(run).not.toThrow(/top-secret/)
+  })
+
+  it('derives the redirect URI from the app origin', () => {
+    expect(loadEnv(valid).OAUTH_REDIRECT_URI).toBe('http://localhost:5173/api/auth/callback')
+  })
+
+  it('accepts plain http only for localhost outside production', () => {
+    expect(() => loadEnv({ ...valid, APP_BASE_URL: 'http://editorial.example.com' })).toThrow(
+      /APP_BASE_URL: must use https/,
+    )
+    expect(() => loadEnv({ ...valid, NODE_ENV: 'production' })).toThrow(/must use https/)
+    expect(
+      loadEnv({ ...valid, NODE_ENV: 'production', APP_BASE_URL: 'https://editorial.example.com' })
+        .APP_BASE_URL,
+    ).toBe('https://editorial.example.com')
+  })
+
+  it('rejects an app URL with a path', () => {
+    expect(() => loadEnv({ ...valid, APP_BASE_URL: 'https://example.com/app' })).toThrow(
+      /origin only/,
+    )
+  })
+
+  it('requires a 32-byte session encryption key', () => {
+    const shortKey = Buffer.alloc(16).toString('base64')
+    expect(() => loadEnv({ ...valid, SESSION_ENCRYPTION_KEY: shortKey })).toThrow(/32 bytes/)
+  })
+
+  it('refuses the OAuth stand-in override in production', () => {
+    expect(() =>
+      loadEnv({
+        ...valid,
+        NODE_ENV: 'production',
+        APP_BASE_URL: 'https://editorial.example.com',
+        STORYBLOK_OAUTH_ORIGIN_OVERRIDE: 'http://127.0.0.1:4010',
+      }),
+    ).toThrow(/STORYBLOK_OAUTH_ORIGIN_OVERRIDE/)
+  })
+})

@@ -6,22 +6,21 @@ declare module 'fastify' {
   interface FastifyRequest {
     /**
      * The signed-in user and space, or null. Set by the session plugin from the
-     * session cookie (M6). Handlers read only this: tokens stay inside the
-     * session store and the Management API client, never on the request.
+     * session cookie. Handlers read only this: tokens stay inside the session
+     * store and are handed out by AuthService.getAccessContext (M7).
      */
     auth: SessionInfo | null
+    /** The session id from the cookie, set only when it maps to a live session. */
+    sessionId: string | null
   }
 }
 
 export function registerAuth(app: FastifyInstance): void {
   app.decorateRequest('auth', null)
+  app.decorateRequest('sessionId', null)
 }
 
-/**
- * preHandler for every route that needs a signed-in user.
- * Until M6 nothing sets `request.auth`, so protected routes answer 401: the
- * honest state of an app without login, instead of a fake user.
- */
+/** preHandler for every route that needs a signed-in user. */
 export async function requireAuth(request: FastifyRequest): Promise<void> {
   if (!request.auth) {
     throw new AppError('UNAUTHENTICATED', 'Sign in through Storyblok to use this app')

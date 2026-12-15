@@ -1,4 +1,4 @@
 {
   "extends": "@routepilot/tsconfig/node.json",
-  "include": ["src/**/*.ts", "tests/**/*.ts"]
+  "include": ["src/**/*.ts", "dev/**/*.ts", "tests/**/*.ts"]
 }

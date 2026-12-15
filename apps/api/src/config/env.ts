@@ -1,23 +1,88 @@
 import { z } from 'zod'
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/** An absolute URL without path, query or hash, e.g. https://editorial.example.com */
+const originUrl = z
+  .url()
+  .transform((value) => new URL(value))
+  .refine((url) => url.pathname === '/' && !url.search && !url.hash, {
+    message: 'must be an origin only (scheme, host, optional port), no path or query',
+  })
+  .transform((url) => url.origin)
+
+/** 32 random bytes, base64-encoded. Generate with: openssl rand -base64 32 */
+const encryptionKey = z
+  .string()
+  .transform((value) => Buffer.from(value, 'base64'))
+  .refine((key) => key.length === 32, { message: 'must be 32 bytes, base64-encoded' })
+
 /**
  * All configuration comes from environment variables and is validated once at boot.
  * A missing or malformed value stops the process with a readable error instead of
  * failing later on the first request that needs it.
- *
- * OAuth and Management API variables are added in M6/M7.
  */
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3001),
-  HOST: z.string().default('0.0.0.0'),
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-  APP_VERSION: z.string().default('0.0.0'),
-  // true behind a proxy that sets X-Forwarded-For (Vercel). Without it, every
-  // request would appear to come from the proxy and share one rate limit.
-  TRUST_PROXY: z.stringbool().default(false),
-  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(120),
-})
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+    HOST: z.string().default('0.0.0.0'),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+    APP_VERSION: z.string().default('0.0.0'),
+    // true behind a proxy that sets X-Forwarded-For (Vercel). Without it, every
+    // request would appear to come from the proxy and share one rate limit.
+    TRUST_PROXY: z.stringbool().default(false),
+    RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(120),
+
+    // ----- OAuth (M6) -----
+    // From the plugin's settings in Storyblok. The secret never leaves this process.
+    STORYBLOK_CLIENT_ID: z.string().min(1),
+    STORYBLOK_CLIENT_SECRET: z.string().min(1),
+    // Where the Space App and this API are served (one origin, see architecture section 5).
+    APP_BASE_URL: originUrl,
+    // Must match the callback URL in the plugin settings character for character.
+    // Defaults to `${APP_BASE_URL}/api/auth/callback`.
+    OAUTH_REDIRECT_URI: z.url().optional(),
+    // AES-256-GCM key for session records at rest.
+    SESSION_ENCRYPTION_KEY: encryptionKey,
+    // Absolute session lifetime. Re-login is silent while the editor is signed in
+    // to Storyblok, so a working day is enough.
+    SESSION_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(300)
+      .default(8 * 60 * 60),
+    // LOCAL STAND-IN ONLY: replaces https://app.storyblok.com and the regional
+    // OAuth hosts with a fake authorization server (apps/api/dev/oauth-stand-in.ts).
+    // Refused in production.
+    STORYBLOK_OAUTH_ORIGIN_OVERRIDE: originUrl.optional(),
+  })
+  .superRefine((env, ctx) => {
+    const appUrl = new URL(env.APP_BASE_URL)
+    const isLocal = LOCAL_HOSTS.has(appUrl.hostname)
+    // Plain http is only acceptable for a local development machine: the session
+    // cookie is a bearer credential and must not travel unencrypted.
+    if (appUrl.protocol !== 'https:' && (!isLocal || env.NODE_ENV === 'production')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['APP_BASE_URL'],
+        message: 'must use https (http is only allowed for localhost outside production)',
+      })
+    }
+    if (env.STORYBLOK_OAUTH_ORIGIN_OVERRIDE && env.NODE_ENV === 'production') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['STORYBLOK_OAUTH_ORIGIN_OVERRIDE'],
+        message: 'is a local testing aid and must not be set in production',
+      })
+    }
+  })
+  .transform((env) => ({
+    ...env,
+    OAUTH_REDIRECT_URI: env.OAUTH_REDIRECT_URI ?? `${env.APP_BASE_URL}/api/auth/callback`,
+  }))
 
 export type Env = z.infer<typeof envSchema>
 

@@ -1,17 +1,32 @@
 import { randomUUID } from 'node:crypto'
+import cookie from '@fastify/cookie'
 import Fastify, { type FastifyInstance } from 'fastify'
+import { StoryblokOAuthClient } from './adapters/storyblok-oauth/client.js'
+import { oauthEndpoints } from './adapters/storyblok-oauth/endpoints.js'
 import type { Env } from './config/env.js'
+import { Cipher } from './lib/crypto.js'
 import { redactUrl } from './lib/redact-url.js'
+import { authRoutes } from './modules/auth/auth.routes.js'
+import { AuthService } from './modules/auth/auth.service.js'
 import { healthRoutes } from './modules/health/health.routes.js'
 import { sessionRoutes } from './modules/session/session.routes.js'
 import { registerAuth } from './plugins/auth.js'
 import { registerErrorHandling } from './plugins/error-handler.js'
 import { registerRateLimit } from './plugins/rate-limit.js'
 import { registerSecurityHeaders } from './plugins/security-headers.js'
+import { registerSession } from './plugins/session.js'
+import { cookieConfig } from './session/cookies.js'
+import { MemoryStore, type KeyValueStore } from './session/store.js'
 
 export interface BuildOptions {
   /** Where log lines go; tests pass a stream to assert what is (not) logged. */
   logStream?: { write(line: string): void }
+  /** Session/transaction storage. Defaults to in-memory (Redis in M9). */
+  store?: KeyValueStore
+  /** HTTP client for Storyblok; tests inject a stub. */
+  fetch?: typeof fetch
+  /** Clock; tests move time forward to expire tokens and sessions. */
+  now?: () => number
 }
 
 /**
@@ -49,13 +64,47 @@ export async function buildApp(env: Env, options: BuildOptions = {}): Promise<Fa
     trustProxy: env.TRUST_PROXY,
   })
 
+  // Composition root: the only place that knows which implementations are used.
+  const now = options.now ?? Date.now
+  const endpoints = oauthEndpoints(env.STORYBLOK_OAUTH_ORIGIN_OVERRIDE)
+  const cookies = cookieConfig(env.APP_BASE_URL)
+  const auth = new AuthService({
+    store: options.store ?? new MemoryStore(now),
+    cipher: new Cipher(env.SESSION_ENCRYPTION_KEY),
+    oauth: new StoryblokOAuthClient({
+      clientId: env.STORYBLOK_CLIENT_ID,
+      clientSecret: env.STORYBLOK_CLIENT_SECRET,
+      redirectUri: env.OAUTH_REDIRECT_URI,
+      endpoints,
+      now,
+      ...(options.fetch ? { fetch: options.fetch } : {}),
+    }),
+    endpoints,
+    clientId: env.STORYBLOK_CLIENT_ID,
+    redirectUri: env.OAUTH_REDIRECT_URI,
+    sessionTtlSeconds: env.SESSION_TTL_SECONDS,
+    now,
+  })
+
   registerErrorHandling(app)
   registerSecurityHeaders(app)
   registerAuth(app)
+  // Cookies are parsed, not signed: the session id is a random 256-bit value
+  // that is looked up server-side, so a signature would add nothing.
+  await app.register(cookie)
+  registerSession(app, auth, cookies)
   await registerRateLimit(app, env.RATE_LIMIT_PER_MINUTE)
 
   await app.register(healthRoutes(env.APP_VERSION))
   await app.register(sessionRoutes)
+  await app.register(
+    authRoutes({
+      auth,
+      cookies,
+      appBaseUrl: env.APP_BASE_URL,
+      sessionTtlSeconds: env.SESSION_TTL_SECONDS,
+    }),
+  )
 
   return app
 }

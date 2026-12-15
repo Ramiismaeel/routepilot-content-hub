@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 import { apiErrorSchema, healthResponseSchema } from '@routepilot/shared'
 import { buildApp } from '../src/app.js'
-import { loadEnv } from '../src/config/env.js'
 import { AppError } from '../src/errors/app-error.js'
+import { testEnv } from './support/env.js'
 
-const env = loadEnv({ NODE_ENV: 'test', LOG_LEVEL: 'silent', APP_VERSION: '1.2.3' })
+const env = testEnv({ APP_VERSION: '1.2.3' })
 
 let app: FastifyInstance | undefined
 
@@ -75,11 +75,5 @@ describe('error handling', () => {
 
     expect(res.statusCode).toBe(400)
     expect(apiErrorSchema.parse(res.json()).error.code).toBe('BAD_REQUEST')
-  })
-})
-
-describe('loadEnv', () => {
-  it('fails fast with the variable name on invalid input', () => {
-    expect(() => loadEnv({ PORT: 'abc' })).toThrow(/PORT/)
   })
 })

@@ -249,3 +249,63 @@ One entry per important decision, added as each milestone lands. Each entry answ
 5. **Disadvantages:** The in-memory counter is per serverless instance, so the effective limit is higher than configured; IP keys need `TRUST_PROXY` behind Vercel.
 6. **Production improvement:** Redis-backed counters keyed by session; a separate stricter limit for `/api/auth/*`.
 7. **Likely questions:** "Why can't Pino `redact` handle the URL?" (it removes object paths, not substrings). "What happens if `TRUST_PROXY` is wrong?" (false behind a proxy: all users share one limit; true without a proxy: clients can spoof `X-Forwarded-For`).
+
+## M6: Own OAuth flow instead of `@storyblok/app-extension-auth`
+
+1. **What:** Authorization Code + PKCE implemented in Fastify with `node:crypto` and `fetch` (about 900 lines with comments, across `adapters/storyblok-oauth`, `modules/auth`, `session/`), using the official `@storyblok/region-helper` for regions. Endpoints, parameters, `client_secret_post` and the 60 s refresh margin mirror the official package.
+2. **Why:** The official package (2.2.4) requests `read_content write_content`, stores access and refresh tokens in a signed but not encrypted cookie, and its `authHandler` takes no storage adapter. The brief asks for `read_content` only and server-side tokens.
+3. **Alternatives:** The official package as is; `openid-client` (what the official package uses inside); a hosted identity broker.
+4. **Advantages:** Least privilege, tokens never leave the server, every line is explainable and tested.
+5. **Disadvantages:** We own the security-critical code; Storyblok changes to the flow reach us by reading docs, not by a package update.
+6. **Production improvement:** Track the official package's changelog; switch back if it gains a server-side adapter and a configurable scope.
+7. **Likely questions:** "Why not just use the official package?" (scope and token storage, above). "What does `openid-client` give you that you lack?" (discovery and ID token validation; Storyblok is not OpenID Connect, so neither applies).
+
+## M6: State and PKCE stored server-side behind a transaction cookie
+
+1. **What:** `/api/auth/start` creates `state`, a PKCE verifier and a transaction id (all 256-bit random). State and verifier are encrypted into the store for 10 minutes; the browser gets only the transaction id (HttpOnly cookie). The callback reads and deletes the transaction in one step, compares `state` in constant time, and only then spends the code.
+2. **Why:** `state` stops login CSRF (an attacker making the victim's browser finish the attacker's login). PKCE makes an intercepted code useless without the verifier. Single use stops replay of a callback URL.
+3. **Alternatives:** `state` and verifier in the cookie itself (Storyblok's docs and the official package); a signed state that encodes the verifier.
+4. **Advantages:** Nothing the browser stores is useful on its own; a stolen cookie without the matching callback is worthless, and vice versa.
+5. **Disadvantages:** Needs shared storage between `/start` and `/callback` (Redis on serverless), one more moving part than a cookie.
+6. **Production improvement:** Redis `GETDEL` for the single-use read; a tighter rate limit on `/api/auth/*`.
+7. **Likely questions:** "Why do you need PKCE if you have a client secret?" (defence in depth, recommended for all clients by RFC 9700; also protects against code injection when the secret leaks). "What if the callback arrives without your cookie?" (never exchange an unrequested code; redirect home and start a proper login). "Why constant-time comparison?" (no timing side channel on the comparison).
+
+## M6: Server-side session with an opaque cookie
+
+1. **What:** After login, an 8-hour session record (user, space, roles, region, tokens) is AES-256-GCM encrypted and stored under `session:<sha256(id)>`; the browser holds only the random id in `rp_sid` (HttpOnly). A new id on every login, and the previous session is deleted.
+2. **Why:** XSS in the Space App cannot steal a Storyblok token, because there is none in the browser. Logout really ends the session server-side.
+3. **Alternatives:** Tokens in a signed or encrypted cookie (stateless, the official package's approach); a JWT for our own API.
+4. **Advantages:** Instant revocation, tokens never on the wire to the browser, small cookie. Encryption plus hashed keys means a store dump yields neither tokens nor usable cookies; GCM's additional data stops records being swapped between keys.
+5. **Disadvantages:** A store lookup on every request and a hard dependency on that store.
+6. **Production improvement:** Redis store (M9), encryption key rotation with a key list, sessions removed when the app is uninstalled (webhook).
+7. **Likely questions:** "Why encrypt if Redis is private?" (backups, dumps and admin consoles leak more often than servers). "Why not sign the cookie?" (the id is 256 random bits looked up server-side; a signature adds nothing). "What is session fixation?" (an attacker planting a known id before login; we always issue a fresh one).
+
+## M6: Cookies that work inside the Storyblok iframe
+
+1. **What:** On HTTPS, `__Host-rp_sid` / `__Host-rp_tx` with `Secure; HttpOnly; SameSite=None; Partitioned; Path=/`. On `http://localhost` (dev only), `rp_*` with `SameSite=Lax`. The Space App sends a top-level window to `app.storyblok.com/oauth/app_redirect`.
+2. **Why:** Inside the iframe our cookies are third-party. `SameSite=None` lets the browser send them; `Partitioned` (CHIPS) keeps them allowed in Chrome by isolating them per top-level site.
+3. **Alternatives:** Token in `sessionStorage` sent as a header (exposes it to XSS); Storage Access API prompts; App Bridge's signed JWT for identity.
+4. **Advantages:** Same attributes as the official package, so the same browser support. `__Host-` blocks subdomain cookie injection.
+5. **Disadvantages:** Safari blocks third-party cookies; the app detects the loop and explains it instead of redirecting forever. A cookie set top-level is not visible in the iframe partition, so a top-level callback costs one extra silent login inside the iframe.
+6. **Production improvement:** Verify the iframe journey live; consider App Bridge for identity once it is stable.
+7. **Likely questions:** "What does Partitioned change?" (the cookie jar is keyed by top-level site plus our site). "Why `SameSite=None` if it weakens CSRF protection?" (needed in the iframe; CSRF is handled by a custom header on state-changing requests).
+
+## M6: Refresh with one request in flight per session
+
+1. **What:** `getAccessContext()` refreshes when the token has under 60 s left. Concurrent callers share one refresh promise. A rotated refresh token replaces the old one. `invalid_grant` ends the session (401); network or 5xx keeps it (502).
+2. **Why:** Parallel requests would otherwise refresh twice, and with rotation the second refresh would use a spent token and log the editor out.
+3. **Alternatives:** Refresh on every request after expiry and retry on 401; a background job refreshing all sessions.
+4. **Advantages:** Refresh happens only when a token is used; transient Storyblok outages don't log anyone out.
+5. **Disadvantages:** The in-flight map works per process; several serverless instances can still race.
+6. **Production improvement:** A Redis lock (`SET NX PX`) around refresh; metrics on refresh failures.
+7. **Likely questions:** "How do you know a refresh token is dead vs Storyblok being down?" (400/401 from the token endpoint are definitive per RFC 6749 section 5.2; anything else is retryable). "Does refresh extend the session?" (no, the 8-hour limit is absolute).
+
+## M6: Testing OAuth against a local stand-in authorization server
+
+1. **What:** `apps/api/dev/oauth-stand-in.ts`, labelled "not Storyblok", implements authorize, token and user_info with real checks (client secret, exact redirect URI, PKCE S256, single-use expiring codes, refresh tokens, Bearer auth). Integration tests run the real API against it over HTTP; the same server powers a manual browser test. `STORYBLOK_OAUTH_ORIGIN_OVERRIDE` points the API at it and is refused in production.
+2. **Why:** No Space Plugin access on a free account, and the brief forbids mock authentication. A stand-in that enforces the protocol tests our implementation, not a shortcut.
+3. **Alternatives:** Mock `fetch` only (done too, for exact request shapes); a generic OAuth server (Keycloak, `oauth2-mock-server`); waiting for plugin access.
+4. **Advantages:** Mutation-checked: breaking the verifier or the state check makes tests fail. No secrets needed in CI.
+5. **Disadvantages:** It proves protocol conformance, not Storyblok's behaviour (consent screen, iframe, scope enforcement, rotation).
+6. **Production improvement:** A live checklist run with real credentials (docs/oauth-flow.md, section 9), then a smoke test in a preview environment.
+7. **Likely questions:** "Isn't this a mock?" (it is a second implementation of the server side of the protocol; the client code is the real one and nothing is bypassed). "How do you stop the override reaching production?" (env validation refuses it with `NODE_ENV=production`).
