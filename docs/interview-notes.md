@@ -369,3 +369,65 @@ One entry per important decision, added as each milestone lands. Each entry answ
 5. **Disadvantages:** Filtering and paging in memory needs the full audit first.
 6. **Production improvement:** With pre-computed audits in Redis, filter in the store (or a database) instead of in memory.
 7. **Likely questions:** "Why does `meta.total` differ from `summary.totalStories`?" (one counts the filtered list, the other the space). "Where is the contract defined?" (`packages/shared/src/content.ts`; the API assigns engine results to those types, so drift is a compile error).
+
+---
+
+## M8: Tailwind instead of the Storyblok design system
+
+1. **What:** The Space App uses Tailwind 4 with the same tokens as `apps/web`, not `@storyblok/design-system`.
+2. **Why:** The Space Plugin docs recommend the design system for Vue 3, but its npm `latest` tag is a `4.0.0` beta (checked 2026-12-15) and the stable 3.x line has a different API, so building on it now means a migration soon. Tailwind is already in the monorepo.
+3. **Alternatives:** `@storyblok/design-system` 3.x (stable, older API) or the 4.0 beta; plain CSS.
+4. **Advantages:** One styling tool across the repo, small bundle (4.5 KB CSS gzip), no beta dependency.
+5. **Disadvantages:** The app looks like RoutePilot, not like native Storyblok UI.
+6. **Production improvement:** Switch to the design system once 4.0 is stable, if editors should get a native look.
+7. **Likely questions:** "Why not follow Storyblok's recommendation?" (I did check it; the timing of a major version made it a worse trade-off today, and the presentational components are small enough to swap).
+
+## M8: Composables instead of Pinia, container and presentational components
+
+1. **What:** `useContentAudit` (filters, page, data, loading, error) and `useStoryAudit` (one story) hold the state; `DashboardView.vue` is the only container; `OverviewPanel`, `AuditFilters`, `StoryTable`, `StoryDetail` get props and emit events. Wording and grouping live in pure modules (`labels.ts`, `overview.ts`).
+2. **Why:** Two screens with no state shared across routes; a store adds ceremony without a second consumer.
+3. **Alternatives:** Pinia store; vue-router with a detail route; TanStack Query for caching.
+4. **Advantages:** Each piece is testable alone (composables in an `effectScope` with fake timers, components with injected loaders).
+5. **Disadvantages:** No cross-view cache; reopening a story fetches it again (one MAPI request).
+6. **Production improvement:** Pinia or TanStack Query once there are more views (e.g. a write action that must invalidate the list).
+7. **Likely questions:** "How do you test a composable?" (run it inside `effectScope()`, stop the scope to test cleanup). "Why inject the loader as a prop?" (a test seam without module mocking; production uses the default).
+
+## M8: Debounced search and aborting stale requests
+
+1. **What:** Search waits 400 ms after the last keystroke; select filters apply at once and reset to page 1. Every new request aborts the one in flight (`AbortController`), and an aborted answer is ignored.
+2. **Why:** `/api/content-audit` is limited to 20 requests per minute per session because a cold audit costs one MAPI request per story. Without debounce, typing a word would spend the budget. Without abort, a slow old answer could overwrite a newer one (race condition).
+3. **Alternatives:** Search on Enter only; client-side filtering of a full list.
+4. **Advantages:** Responsive, and stays within the API's limits; the old list stays visible while the next one loads.
+5. **Disadvantages:** 400 ms delay before results; aborting the browser request does not stop the server's work.
+6. **Production improvement:** Pass the abort to the API (Fastify `request.raw` close) so it stops fetching stories; pre-computed audits make every request cheap.
+7. **Likely questions:** "What happens if two responses arrive out of order?" (only the latest controller's result is applied). "Why not cancel on the server?" (possible, but cached audits make it cheap; listed as an improvement).
+
+## M8: Shared Zod contract on the client too
+
+1. **What:** `getJson(path, schema)` validates every response with the schemas in `packages/shared`; the audit URL is built by parsing the query with the API's own `contentAuditQuerySchema`. A missing `meta` or an unknown rule id is `INVALID_RESPONSE`, not a crash deep in a template.
+2. **Why:** The API is a separate deployment; a version mismatch should show a clear message, not `undefined` in the UI.
+3. **Alternatives:** Trust TypeScript types only; generate a client from OpenAPI.
+4. **Advantages:** One definition for producer and consumer; runtime protection at the boundary.
+5. **Disadvantages:** Zod in the browser bundle (the app is 62 KB JS gzip in total).
+6. **Production improvement:** Report `INVALID_RESPONSE` to error tracking with the path; OpenAPI generated from the same schemas for external consumers.
+7. **Likely questions:** "Isn't validating your own API redundant?" (types disappear at runtime; deployments drift).
+
+## M8: Stories per rule in the summary
+
+1. **What:** The engine's summary gained `storiesByRule` next to `byRule`. The dashboard shows "20 stories (40)": stories affected, then issues.
+2. **Why:** `byRule` counts issues, and SEO and translation issues are per language, so "40 missing SEO titles" meant 20 stories. Editors plan work per story. The union across rules ("stories missing any SEO field") is not derivable from per-rule counts, so the UI shows each rule.
+3. **Alternatives:** Compute in the UI (impossible: the UI only has one page of stories); count per category on the server.
+4. **Advantages:** Honest numbers, still computed from the audits, never stored.
+5. **Disadvantages:** One more field in the contract.
+6. **Production improvement:** Per-category story counts if editors want a single "SEO" number.
+7. **Likely questions:** "Why not compute it from the list?" (the list is filtered and paginated; the summary covers the whole space).
+
+## M8: Error UX without leaking server text
+
+1. **What:** `describeError()` maps each code to a fixed title, explanation and whether "Try again" makes sense; it shows the request id, never the server message. A non-envelope 5xx (proxy, hosting timeout) becomes `NETWORK_ERROR`; a 401 from any call goes to the shell's login with the M6 loop guard.
+2. **Why:** Editors need to know what to do, support needs the request id, and an attacker-influenced string should never reach the page.
+3. **Alternatives:** Show `error.message` from the API; one generic error.
+4. **Advantages:** Predictable texts, tested per code.
+5. **Disadvantages:** New server codes need a new mapping (TypeScript enforces the switch is exhaustive).
+6. **Production improvement:** Error tracking (Sentry) with the request id as a tag.
+7. **Likely questions:** "Why is there no `v-html`?" (text interpolation escapes everything; a test renders a story named like an XSS payload).

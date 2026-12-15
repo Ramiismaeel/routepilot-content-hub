@@ -6,6 +6,7 @@ export function summarize(audits: readonly StoryAudit[], locales: readonly strin
     totalStories: audits.length,
     byStatus: { ok: 0, 'needs-attention': 0, incomplete: 0 },
     byRule: {},
+    storiesByRule: {},
     byLocale: Object.fromEntries(locales.map((l) => [l, 0])),
   }
   for (const audit of audits) {
@@ -15,6 +16,9 @@ export function summarize(audits: readonly StoryAudit[], locales: readonly strin
       for (const locale of issue.locale ? [issue.locale] : locales) {
         summary.byLocale[locale] = (summary.byLocale[locale] ?? 0) + 1
       }
+    }
+    for (const rule of new Set(audit.issues.map((issue) => issue.rule))) {
+      summary.storiesByRule[rule] = (summary.storiesByRule[rule] ?? 0) + 1
     }
   }
   return summary

@@ -70,6 +70,13 @@ describe('Management API fixtures', () => {
         'missing-meta-description': 2,
         'missing-translation': 3,
       },
+      // Only the home page has SEO fields; its two SEO issues per rule are en + de.
+      storiesByRule: {
+        'missing-alt-text': 1,
+        'missing-seo-title': 1,
+        'missing-meta-description': 1,
+        'missing-translation': 1,
+      },
       byLocale: { en: 3, de: 6 },
     })
   })

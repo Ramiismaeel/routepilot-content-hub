@@ -12,12 +12,17 @@
   },
   "dependencies": {
     "@routepilot/shared": "workspace:*",
-    "vue": "^3.5.47"
+    "vue": "^3.5.47",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@routepilot/tsconfig": "workspace:*",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.20.8",
     "@vitejs/plugin-vue": "^6.1.1",
+    "@vue/test-utils": "^2.6.0",
+    "happy-dom": "^21.0.4",
+    "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "vite": "^8.4.2",
     "vitest": "^5.1.2",
