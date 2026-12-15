@@ -4,7 +4,11 @@ import { startOAuthStandIn, type StandIn } from '../dev/oauth-stand-in.js'
 import { StoryblokOAuthClient } from '../src/adapters/storyblok-oauth/client.js'
 import { oauthEndpoints } from '../src/adapters/storyblok-oauth/endpoints.js'
 import { Cipher } from '../src/lib/crypto.js'
-import { AuthService, REFRESH_MARGIN_MS } from '../src/modules/auth/auth.service.js'
+import {
+  AuthService,
+  REFRESH_MARGIN_MS,
+  REFRESH_WAIT_ATTEMPTS,
+} from '../src/modules/auth/auth.service.js'
 import { MemoryStore, type KeyValueStore } from '../src/session/store.js'
 import { must } from './support/env.js'
 
@@ -14,7 +18,25 @@ const EXPIRES_IN = 899
 
 let standIn: StandIn
 let clock: number
+let store: MemoryStore
 let auth: AuthService
+
+/** One AuthService = one API instance. Several sharing `store` = several serverless instances. */
+function makeAuth(sharedStore: KeyValueStore, sleep?: (ms: number) => Promise<void>): AuthService {
+  const endpoints = oauthEndpoints(standIn.origin)
+  const now = () => clock
+  return new AuthService({
+    store: sharedStore,
+    cipher: new Cipher(Buffer.alloc(32, 7)),
+    oauth: new StoryblokOAuthClient({ ...CLIENT, redirectUri: REDIRECT_URI, endpoints, now }),
+    endpoints,
+    clientId: CLIENT.clientId,
+    redirectUri: REDIRECT_URI,
+    sessionTtlSeconds: 8 * 60 * 60,
+    now,
+    ...(sleep ? { sleep } : {}),
+  })
+}
 
 beforeEach(async () => {
   clock = Date.now()
@@ -25,18 +47,8 @@ beforeEach(async () => {
     expiresIn: EXPIRES_IN,
     rotateRefreshTokens: true,
   })
-  const endpoints = oauthEndpoints(standIn.origin)
-  const now = () => clock
-  auth = new AuthService({
-    store: new MemoryStore(now),
-    cipher: new Cipher(Buffer.alloc(32, 7)),
-    oauth: new StoryblokOAuthClient({ ...CLIENT, redirectUri: REDIRECT_URI, endpoints, now }),
-    endpoints,
-    clientId: CLIENT.clientId,
-    redirectUri: REDIRECT_URI,
-    sessionTtlSeconds: 8 * 60 * 60,
-    now,
-  })
+  store = new MemoryStore(() => clock)
+  auth = makeAuth(store)
 })
 
 afterEach(async () => {
@@ -113,29 +125,70 @@ describe('AuthService.getAccessContext', () => {
   })
 })
 
+describe('token refresh across instances (shared store)', () => {
+  it('refreshes once when two instances see the expiring token at the same time', async () => {
+    const sid = await signIn()
+    const instanceB = makeAuth(store, () => new Promise((resolve) => setTimeout(resolve, 5)))
+    nearExpiry()
+
+    const [a, b] = await Promise.all([auth.getAccessContext(sid), instanceB.getAccessContext(sid)])
+
+    // Refresh tokens rotate in the stand-in: a second refresh with the spent
+    // token would have been rejected and would have ended the session.
+    expect(standIn.counts.refreshRequests).toBe(1)
+    expect(a.accessToken).toBe(b.accessToken)
+    expect(await auth.getSession(sid)).not.toBeNull()
+  })
+
+  it('does not refresh again when another instance already did', async () => {
+    const sid = await signIn()
+    nearExpiry()
+    await makeAuth(store).getAccessContext(sid)
+    expect(standIn.counts.refreshRequests).toBe(1)
+
+    // This instance read nothing stale: it loads the fresh record and uses it.
+    await auth.getAccessContext(sid)
+    expect(standIn.counts.refreshRequests).toBe(1)
+  })
+
+  it('waits for the lock holder, then answers 502 if no new token appears', async () => {
+    // Simulates another instance that holds the lock and is still busy (or crashed).
+    const lockKeys: string[] = []
+    class LockedStore extends MemoryStore {
+      locked = false
+      override async setIfAbsent(key: string, value: string, ttl: number): Promise<boolean> {
+        lockKeys.push(key)
+        return this.locked ? false : super.setIfAbsent(key, value, ttl)
+      }
+    }
+    const lockedStore = new LockedStore(() => clock)
+    let waits = 0
+    auth = makeAuth(lockedStore, async () => {
+      waits++
+    })
+    const sid = await signIn()
+    lockedStore.locked = true
+    nearExpiry()
+
+    await expect(auth.getAccessContext(sid)).rejects.toMatchObject({ code: 'UPSTREAM_ERROR' })
+    expect(waits).toBe(REFRESH_WAIT_ATTEMPTS)
+    expect(standIn.counts.refreshRequests).toBe(0)
+    expect(lockKeys[0]).toMatch(/^refresh_lock:[0-9a-f]{64}$/)
+    // Not a sign-out: the next request can retry once the lock has expired.
+    expect(await auth.getSession(sid)).not.toBeNull()
+  })
+})
+
 describe('session storage at rest', () => {
   it('stores neither tokens nor the session id in readable form', async () => {
-    const store = new MemoryStore(() => clock)
     const writes: [string, string][] = []
-    const spy: KeyValueStore = {
-      get: (key) => store.get(key),
-      take: (key) => store.take(key),
-      delete: (key) => store.delete(key),
-      set: async (key, value, ttl) => {
+    class SpyStore extends MemoryStore {
+      override async set(key: string, value: string, ttl: number): Promise<void> {
         writes.push([key, value])
-        return store.set(key, value, ttl)
-      },
+        return super.set(key, value, ttl)
+      }
     }
-    const endpoints = oauthEndpoints(standIn.origin)
-    auth = new AuthService({
-      store: spy,
-      cipher: new Cipher(Buffer.alloc(32, 7)),
-      oauth: new StoryblokOAuthClient({ ...CLIENT, redirectUri: REDIRECT_URI, endpoints }),
-      endpoints,
-      clientId: CLIENT.clientId,
-      redirectUri: REDIRECT_URI,
-      sessionTtlSeconds: 3600,
-    })
+    auth = makeAuth(new SpyStore(() => clock))
     const sid = await signIn()
     const { accessToken } = await auth.getAccessContext(sid)
 

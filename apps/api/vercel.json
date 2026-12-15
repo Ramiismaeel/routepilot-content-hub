@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastify",
+  "buildCommand": "pnpm run build:vercel",
+  "outputDirectory": "dist",
+  "git": { "deploymentEnabled": false }
+}

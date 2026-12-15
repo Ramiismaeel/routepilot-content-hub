@@ -16,6 +16,17 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      # Real Redis for the RedisStore contract tests (apps/api/tests/store.test.ts).
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -40,9 +51,16 @@ jobs:
 
       - name: Test
         run: pnpm test
+        env:
+          TEST_REDIS_URL: redis://localhost:6379
 
       - name: Validate Storyblok schema
         run: pnpm schema:validate
 
       - name: Build
         run: pnpm build
+
+      # The exact artifact the editorial Vercel project deploys: the API bundle
+      # with the Space App embedded. Fails if bundling or embedding breaks.
+      - name: Build editorial bundle
+        run: pnpm --filter @routepilot/api build:vercel

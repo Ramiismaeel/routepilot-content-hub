@@ -382,6 +382,7 @@ flowchart TB
 
 - **Vercel for everything.** Nuxt is first-class on Vercel (ISR via `routeRules`). Fastify has zero-config support on Vercel: the app becomes a single Vercel Function with Fluid compute, and the entrypoint must be one of a few names such as `src/server.ts` (our choice) or `src/index.ts`. **Verified:** [Vercel Fastify docs](https://vercel.com/docs/frameworks/backend/fastify).
 - **Same origin for Space App + API** via a rewrite on the editorial project (`/api/:path*` → API deployment). **To verify in the deployment milestone:** cookie and redirect behaviour through the rewrite. Fallback: serve the SPA from Fastify with `@fastify/static` on one deployment, or host the API on Render/Fly.
+- **Update (M9a, 2026-12-15):** implemented the fallback instead of the rewrite: one `editorial` project (root `apps/api`) whose Fastify function serves `/api/*` and the built Space App, bundled with esbuild beforehand. Reasons and what was verified with `vercel build`: [deployment.md](deployment.md), section 2.
 - **Serverless consequence:** instances are not sticky, so sessions and OAuth transactions **must** live in Redis, not memory. The `SessionStore` interface has an in-memory implementation for tests and local dev only.
 - **Environments:** `local` (HTTPS via mkcert or a tunnel, Storyblok plugin "Preview" OAuth section points here), `preview` (Vercel preview deployments, separate Storyblok plugin URLs), `production`.
 - **Storyblok config points:**

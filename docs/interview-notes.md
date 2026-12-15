@@ -431,3 +431,74 @@ One entry per important decision, added as each milestone lands. Each entry answ
 5. **Disadvantages:** New server codes need a new mapping (TypeScript enforces the switch is exhaustive).
 6. **Production improvement:** Error tracking (Sentry) with the request id as a tag.
 7. **Likely questions:** "Why is there no `v-html`?" (text interpolation escapes everything; a test renders a story named like an XSS payload).
+
+## M9a: Redis session store with one contract for both stores
+
+1. **What:** `RedisStore` (`redis` 6.4, TCP, `REDIS_URL`) implements the same `KeyValueStore` as `MemoryStore`. One test file runs the same contract against both (expiry, single-use `take` under concurrency, `setIfAbsent` with four concurrent callers, compare-and-delete); the Redis half runs against a real Redis (service container in CI). Production refuses to start without `REDIS_URL` or with plain `redis://`.
+2. **Why:** Vercel functions share no memory: a login started on one instance must be found by the callback on another. A contract test proves the in-memory store used in the other tests behaves like production. It found a real bug: `MemoryStore.take()` awaited between read and delete, so two concurrent takes could both get the OAuth transaction.
+3. **Alternatives:** `@upstash/redis` over HTTP; `ioredis`; a database table; Vercel's own key-value products.
+4. **Advantages:** Works with any Redis (Upstash, Redis Cloud, local container), testable in CI, `GETDEL` and `SET NX` are atomic by design.
+5. **Disadvantages:** A TCP connection per function instance (fine with Fluid compute, but a cold start pays the TLS handshake); Redis becomes a hard dependency (503 when down).
+6. **Production improvement:** Key rotation for `SESSION_ENCRYPTION_KEY` (decrypt with a list, encrypt with the newest); alerting on `/api/health/ready`; HTTP client if the API ever moves to the edge runtime.
+7. **Likely questions:** "Why not keep sessions in a signed cookie?" (tokens in the browser, no server-side revocation, cookie size). "What happens when Redis is down?" (503 within about 2 s, liveness stays green, readiness red; connection retried by the next request). "Why hash keys if values are encrypted?" (a key listing must not yield usable session ids).
+
+## M9a: Token refresh across serverless instances
+
+```mermaid
+sequenceDiagram
+  participant A as Instance A
+  participant B as Instance B
+  participant R as Redis
+  participant S as Storyblok
+  A->>R: SET refresh_lock:<h> ownerA NX EX 15
+  R-->>A: OK (lock taken)
+  B->>R: SET refresh_lock:<h> ownerB NX EX 15
+  R-->>B: nil (someone else refreshes)
+  A->>R: GET session (re-read: maybe already fresh)
+  A->>S: POST /oauth/token (refresh_token)
+  S-->>A: new access + refresh token
+  A->>R: SET session (encrypted)
+  A->>R: EVAL compare-and-delete lock (only if ownerA)
+  loop every 100 ms, up to 5 s
+    B->>R: GET session
+  end
+  R-->>B: new token: use it, no second refresh
+```
+
+1. **What:** Two levels. In one process, concurrent requests share one promise (M6). Across instances, the refresh runs under `SET NX EX` with a random owner value, released by a Lua compare-and-delete. Waiters poll the session; after 5 s without a new token they answer 502 and keep the session.
+2. **Why:** If Storyblok rotates refresh tokens, a second refresh spends an already-used token, gets `invalid_grant`, and the session is deleted: a random logout. The test runs two `AuthService` instances on one store against the stand-in with rotation on, and checks there is exactly one refresh.
+3. **Alternatives:** Redlock (several Redis nodes); refresh proactively in a background job; accept occasional logouts.
+4. **Advantages:** One Redis command to lock, safe release, no extra infrastructure; the lock TTL (15 s) is longer than the OAuth timeout (10 s), so it does not expire while its holder still waits.
+5. **Disadvantages:** Polling adds up to 100 ms latency for waiting requests; a crashed holder blocks refresh for up to 15 s (then the next request takes over).
+6. **Production improvement:** Pub/sub notification instead of polling; metrics on lock waits; verify whether Storyblok rotates refresh tokens at all (still on the live checklist).
+7. **Likely questions:** "Why compare-and-delete and not DEL?" (if the holder was slower than the TTL, another instance owns the lock now). "Why re-read the session after taking the lock?" (another instance may have refreshed between our read and our lock; refreshing with the old refresh token would fail).
+
+## M9a: One editorial deployment serving the Space App and the API
+
+1. **What:** The `editorial` Vercel project (root `apps/api`) is one Fastify function. It serves `/api/*` and the three files of the built Space App, which are embedded into the bundle at build time. The document gets `Content-Security-Policy` with `frame-ancestors https://app.storyblok.com`; hashed assets are cached for a year.
+2. **Why:** The Space App and API share a Zod contract, so they must be released together; one deployment makes a version mismatch impossible, including after a rollback. Same origin without a proxy: first-party cookies, correct client IP, no CORS. Headers live in code and are tested. Checked in Chromium: the app runs under the CSP inside a frame whose parent is `https://app.storyblok.com`, and framing from another origin is blocked.
+3. **Alternatives:** Static Space App project with a rewrite to the API project (the Part 1 plan); `@fastify/static` reading files from disk; API on a container host.
+4. **Advantages:** Atomic deploys and rollbacks, one domain to configure in Storyblok, CSP without `unsafe-inline`.
+5. **Disadvantages:** Static files go through a function on the first request (then the CDN caches the hashed ones); the bundle grows by the app size (about 200 KB raw).
+6. **Production improvement:** If the app grows (images, many chunks), move static files to the CDN and keep only the document dynamic, or use Vercel's Build Output API to emit both.
+7. **Likely questions:** "Why not `@fastify/static`?" (files on disk are not traced into the function automatically, and a `functions.includeFiles` pattern was rejected for this zero-config builder in a local `vercel build`). "How do you set CSP for an iframe app?" (`frame-ancestors` lists who may embed it; `X-Frame-Options` cannot express an allow-list).
+
+## M9a: Bundling the API with esbuild before Vercel builds it
+
+1. **What:** `apps/api/scripts/build.mjs` bundles `src/server.ts` into `dist/server.mjs`: workspace packages inlined, npm packages external (Vercel traces them). `vercel.json` points the Fastify builder at `dist`.
+2. **Why:** Verified with a local `vercel build`: the builder picks the first of `app/index/server` and `src/app/index/server` that imports `fastify`, which was our `src/app.ts` (no `listen`); it type-checks with its own settings and failed on code our `tsc` accepts; and it does not bundle, while the workspace packages are TypeScript source.
+3. **Alternatives:** Rename files to dodge detection and let Vercel compile; compile packages to JS with `tsc` project references; tsdown/tsup.
+4. **Advantages:** The deployed artifact is exactly what CI builds; one file plus traced `node_modules`; can be run locally with `node dist/server.mjs`.
+5. **Disadvantages:** A build script to maintain; source maps needed for readable stack traces (`NODE_OPTIONS=--enable-source-maps`).
+6. **Production improvement:** Build once in CI and deploy that artifact (today `vercel build` rebuilds in the deploy job from the same commit).
+7. **Likely questions:** "Why not bundle `fastify` too?" (Vercel's detection looks for the import; tracing keeps `node_modules` intact; pino's worker-based transports dislike bundling).
+
+## M9a: Deploying from GitHub Actions, environments enforced by config
+
+1. **What:** `deploy.yml` runs after CI succeeds on `main`, checks out the tested commit, and runs `vercel pull/build/deploy --prebuilt --prod` for `web`, `web-preview` and `editorial` (Git-triggered Vercel deployments are off). Off until `DEPLOY_ENABLED=true`; secrets in a GitHub `production` environment; smoke test against `/api/health/ready`. The env schema refuses unsafe production settings; the preview website sends `X-Robots-Tag: noindex`.
+2. **Why:** Nothing ships that did not pass lint, typecheck, tests (with a real Redis) and the production builds. Misconfiguration fails at boot with the variable name, not at the first login.
+3. **Alternatives:** Vercel Git integration (simpler, gives PR previews, but deploys in parallel to CI); a deploy action from the marketplace.
+4. **Advantages:** One gate for everything, approval possible via GitHub environments, three projects deployed from one workflow.
+5. **Disadvantages:** No automatic preview per PR; two places to look at (Actions and Vercel).
+6. **Production improvement:** Preview deployments for the website on PRs (with Storyblok's Preview token); Playwright E2E against the preview URL before promoting (M9b).
+7. **Likely questions:** "Liveness vs readiness?" (`/api/health` says the process runs, `/api/health/ready` says it can serve logins; a Redis outage must not make a platform restart a healthy process). "How do you keep preview from leaking drafts?" (separate project and token, `noindex`, not linked anywhere).

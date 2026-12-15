@@ -62,6 +62,8 @@ export default defineNuxtConfig({
           // Editors must see drafts immediately; the Visual Editor must be allowed to frame us.
           headers: {
             'Content-Security-Policy': "frame-ancestors 'self' https://app.storyblok.com",
+            // Drafts must never end up in a search index, whatever the page's SEO fields say.
+            'X-Robots-Tag': 'noindex, nofollow',
           },
         }
       : {

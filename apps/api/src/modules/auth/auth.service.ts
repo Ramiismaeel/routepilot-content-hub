@@ -18,6 +18,14 @@ import type { KeyValueStore } from '../../session/store.js'
 export const TRANSACTION_TTL_SECONDS = 10 * 60
 /** Refresh this long before the access token expires (same margin as the official package). */
 export const REFRESH_MARGIN_MS = 60_000
+/**
+ * Cross-instance refresh lock. Longer than the OAuth client's 10 s timeout, so
+ * a lock never expires while its holder is still waiting for Storyblok.
+ */
+export const REFRESH_LOCK_TTL_SECONDS = 15
+/** How often and how long another instance waits for the lock holder's result. */
+export const REFRESH_WAIT_INTERVAL_MS = 100
+export const REFRESH_WAIT_ATTEMPTS = 50
 /** Least privilege: the dashboard only reads. */
 export const OAUTH_SCOPE = 'read_content'
 
@@ -63,6 +71,8 @@ export interface AuthServiceOptions {
   redirectUri: string
   sessionTtlSeconds: number
   now?: () => number
+  /** Waiting between lock checks; tests can make it instant. */
+  sleep?: (ms: number) => Promise<void>
 }
 
 export interface CallbackInput {
@@ -87,16 +97,19 @@ export interface AccessContext {
  * Storage layout (values AES-256-GCM encrypted, keys hashed):
  *   oauth_tx:<sha256(txId)>  -> { state, codeVerifier }           10 min, single use
  *   session:<sha256(sid)>    -> { user, space, roles, region, tokens } until sessionExpiresAt
+ *   refresh_lock:<sha256(sid)> -> random owner token (not secret)       15 s, while refreshing
  */
 export class AuthService {
   readonly #o: AuthServiceOptions
   readonly #now: () => number
+  readonly #sleep: (ms: number) => Promise<void>
   /** Refreshes in flight, per session: concurrent requests share one refresh. */
   readonly #refreshing = new Map<string, Promise<SessionRecord | null>>()
 
   constructor(options: AuthServiceOptions) {
     this.#o = options
     this.#now = options.now ?? Date.now
+    this.#sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
   }
 
   /**
@@ -193,7 +206,7 @@ export class AuthService {
    */
   async getAccessContext(sessionId: string): Promise<AccessContext> {
     let record = await this.#loadSession(sessionId)
-    if (record && record.accessTokenExpiresAt - this.#now() < REFRESH_MARGIN_MS) {
+    if (record && this.#needsRefresh(record)) {
       record = await this.#refreshOnce(sessionId, record)
     }
     if (!record) {
@@ -209,21 +222,66 @@ export class AuthService {
   }
 
   /**
-   * Two parallel requests may both see an expiring token. Without this, both
-   * would refresh; if Storyblok rotates refresh tokens, the second refresh
+   * Two parallel requests may both see an expiring token. Without coordination
+   * both would refresh; if Storyblok rotates refresh tokens, the second refresh
    * would use an already-spent token and log the user out.
    *
-   * The Map only coordinates requests inside one process. With several
-   * serverless instances, a Redis lock (SET NX PX) is the production answer.
+   * Two levels:
+   * 1. In this process, a Map: concurrent requests share one promise.
+   * 2. Across instances (serverless), a lock in the store (Redis SET NX EX).
+   *    The holder refreshes; the others wait and re-read the session.
    */
   #refreshOnce(sessionId: string, record: SessionRecord): Promise<SessionRecord | null> {
     const key = sessionKey(sessionId)
     const pending = this.#refreshing.get(key)
     if (pending) return pending
 
-    const refresh = this.#refresh(sessionId, record).finally(() => this.#refreshing.delete(key))
+    const refresh = this.#refreshWithLock(sessionId, record).finally(() =>
+      this.#refreshing.delete(key),
+    )
     this.#refreshing.set(key, refresh)
     return refresh
+  }
+
+  async #refreshWithLock(sessionId: string, record: SessionRecord): Promise<SessionRecord | null> {
+    const lockKey = refreshLockKey(sessionId)
+    const owner = randomToken()
+    if (await this.#o.store.setIfAbsent(lockKey, owner, REFRESH_LOCK_TTL_SECONDS)) {
+      try {
+        // Another instance may have finished a refresh between our read and
+        // the lock: then the stored token is fresh and the stored refresh
+        // token is the only valid one. Never refresh with the stale record.
+        const current = await this.#loadSession(sessionId)
+        if (!current || !this.#needsRefresh(current)) return current
+        return await this.#refresh(sessionId, current)
+      } finally {
+        await this.#o.store.deleteIfValue(lockKey, owner)
+      }
+    }
+    return this.#awaitOtherRefresh(sessionId, record)
+  }
+
+  /** Another instance holds the lock: wait until the session shows its result. */
+  async #awaitOtherRefresh(
+    sessionId: string,
+    before: SessionRecord,
+  ): Promise<SessionRecord | null> {
+    for (let attempt = 0; attempt < REFRESH_WAIT_ATTEMPTS; attempt++) {
+      await this.#sleep(REFRESH_WAIT_INTERVAL_MS)
+      const current = await this.#loadSession(sessionId)
+      // Deleted: the other instance's refresh was rejected, the session is over.
+      if (!current) return null
+      if (current.accessToken !== before.accessToken && !this.#needsRefresh(current)) {
+        return current
+      }
+    }
+    // The holder failed (Storyblok unavailable) or is very slow. Keep the
+    // session; the client retries, and by then the lock has expired.
+    throw new AppError('UPSTREAM_ERROR', 'Storyblok is not reachable right now')
+  }
+
+  #needsRefresh(record: SessionRecord): boolean {
+    return record.accessTokenExpiresAt - this.#now() < REFRESH_MARGIN_MS
   }
 
   async #refresh(sessionId: string, record: SessionRecord): Promise<SessionRecord | null> {
@@ -309,6 +367,10 @@ export class AuthService {
  */
 function sessionKey(sessionId: string): string {
   return `session:${sha256(sessionId)}`
+}
+
+function refreshLockKey(sessionId: string): string {
+  return `refresh_lock:${sha256(sessionId)}`
 }
 
 function txKey(transactionId: string): string {
